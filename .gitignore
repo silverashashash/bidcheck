@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+
+# 原始文件体积大且可能涉及版权，不入库；只保留下载来源清单
+data/raw/*
+!data/raw/SOURCES.md
+
+# 评测运行缓存
+eval/runs/
+.cache/
