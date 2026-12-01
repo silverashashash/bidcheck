@@ -14,10 +14,14 @@
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
          background: var(--bg); color: var(--text); font-size: 14px; }
-  header { background: #0f172a; color: #fff; padding: 14px 28px; display: flex; align-items: center; gap: 14px; }
+  header { background: #0f172a; color: #fff; padding: 12px 28px; display: flex; align-items: center; gap: 16px; }
   header .logo { font-weight: 700; font-size: 18px; letter-spacing: .5px; }
   header .logo span { color: #60a5fa; }
   header .sub { color: #94a3b8; font-size: 13px; }
+  .nav { display: flex; gap: 4px; background: #1e293b; padding: 3px; border-radius: 8px; margin-left: 8px; }
+  .nav a { color: #cbd5e1; text-decoration: none; font-size: 13px; padding: 5px 12px; border-radius: 6px; transition: .15s; }
+  .nav a:hover { color: #fff; }
+  .nav a.active { background: #2563eb; color: #fff; font-weight: 600; }
   header .tag { margin-left: auto; font-size: 12px; background: #1e293b; color: #fbbf24; padding: 4px 10px; border-radius: 999px; }
   main { max-width: 1240px; margin: 0 auto; padding: 24px 28px 60px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
@@ -100,6 +104,10 @@
 <body>
 <header>
   <div class="logo">bid<span>check</span></div>
+  <nav class="nav">
+    <a href="./index.html" class="active">核验演示</a>
+    <a href="./progress.html">项目进度表</a>
+  </nav>
   <div class="sub">招投标文件 AI 合规核验 · LLM + 规则混合 · 原文页码可追溯</div>
   <div class="tag" id="modeTag">演示模式 · 示例数据</div>
 </header>
