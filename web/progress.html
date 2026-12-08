@@ -9,17 +9,17 @@
           --ok:#16a34a; --ok-bg:#ecfdf5; --warn:#d97706; --warn-bg:#fffbeb; --bad:#dc2626; --bad-bg:#fef2f2; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
-  header { background:#0f172a; color:#fff; padding:12px 28px; display:flex; align-items:center; gap:16px; }
+  header { background:#0f172a; color:#fff; padding:12px clamp(14px,2.5vw,28px); display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
   header .logo { font-weight:700; font-size:18px; letter-spacing:.5px; }
   header .logo span { color:#60a5fa; }
   header .sub { color:#94a3b8; font-size:13px; }
-  .nav { display:flex; gap:4px; background:#1e293b; padding:3px; border-radius:8px; margin-left:8px; }
-  .nav a { color:#cbd5e1; text-decoration:none; font-size:13px; padding:5px 12px; border-radius:6px; transition:.15s; }
+  .nav { display:flex; gap:4px; background:#1e293b; padding:3px; border-radius:8px; margin-left:4px; }
+  .nav a { color:#cbd5e1; text-decoration:none; font-size:13px; padding:5px 12px; border-radius:6px; transition:.15s; white-space:nowrap; }
   .nav a:hover { color:#fff; }
   .nav a.active { background:#2563eb; color:#fff; font-weight:600; }
-  header .today { margin-left:auto; font-size:13px; color:#cbd5e1; }
-  main { max-width:1180px; margin:0 auto; padding:22px 28px 60px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+  header .today { margin-left:auto; font-size:13px; color:#cbd5e1; white-space:nowrap; }
+  main { width:100%; max-width:1680px; margin:0 auto; padding:20px clamp(12px,2.5vw,28px) 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px clamp(12px,2vw,20px); min-width:0; }
   h2 { font-size:15px; margin:0 0 12px; }
   .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
   .stat .num { font-size:26px; font-weight:700; } .stat .lbl { color:var(--muted); font-size:12px; margin-top:2px; }
@@ -31,23 +31,32 @@
   .banner.warn { background:var(--warn-bg); border-color:#fde68a; color:#92400e; }
   .banner.bad { background:var(--bad-bg); border-color:#fecaca; color:#991b1b; }
 
-  /* 时间轴 */
-  .timeline { position:relative; margin:26px 0 4px; }
-  .tl-row { display:grid; grid-template-columns:150px 1fr 54px; align-items:center; gap:10px; padding:5px 0; }
-  .tl-name { font-size:13px; } .tl-name small { color:var(--muted); display:block; font-size:11px; }
-  .tl-track { position:relative; height:22px; background:#f8fafc; border-radius:6px; }
+  /* 时间轴（流体自适应列宽 + minmax(0,1fr) 防撑死） */
+  :root { --tl-left: clamp(92px, 14vw, 150px); --tl-right: clamp(38px, 5vw, 54px); }
+  .tl-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+  .tl-head h2 { margin:0; }
+  .tl-zoom { display:flex; gap:4px; background:#f1f5f9; padding:3px; border-radius:8px; max-width:100%; flex-wrap:wrap; }
+  .tl-zoom button { border:0; background:transparent; font-size:12px; color:var(--muted); padding:4px 10px; border-radius:6px; cursor:pointer; white-space:nowrap; }
+  .tl-zoom button.on { background:#fff; color:var(--text); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  .timeline { position:relative; margin:24px 0 4px; width:100%; }
+  .tl-row { display:grid; grid-template-columns:var(--tl-left) minmax(0,1fr) var(--tl-right); align-items:center; gap:10px; padding:5px 0; }
+  .tl-overlay { position:absolute; top:0; bottom:0; left:0; right:0; display:grid; grid-template-columns:var(--tl-left) minmax(0,1fr) var(--tl-right); gap:10px; pointer-events:none; }
+  .tl-overlay-track { position:relative; height:100%; min-width:0; }
+  .tl-name { font-size:13px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tl-name small { color:var(--muted); display:block; font-size:11px; }
+  .tl-track { position:relative; height:22px; background:#f8fafc; border-radius:6px; min-width:0; width:100%; }
   .tl-seg { position:absolute; top:0; height:100%; border-radius:6px; background:#dbeafe; overflow:hidden; }
   .tl-seg i { display:block; height:100%; background:var(--brand); }
   .tl-seg.done { background:#bbf7d0; } .tl-seg.done i { background:var(--ok); }
   .tl-seg.late { background:#fecaca; } .tl-seg.late i { background:var(--bad); }
-  .tl-pct { font-size:12px; color:var(--muted); text-align:right; }
+  .tl-pct { font-size:12px; color:var(--muted); text-align:right; font-variant-numeric:tabular-nums; }
   .tl-now { position:absolute; top:-6px; bottom:-6px; width:2px; background:var(--bad); z-index:2; }
-  .tl-now::after { content:"今天"; position:absolute; bottom:-20px; left:-12px; font-size:11px; color:var(--bad); white-space:nowrap; font-weight:600; }
+  .tl-now span { position:absolute; bottom:-20px; left:0; transform:translateX(var(--now-tx, -50%)); font-size:11px; color:var(--bad); white-space:nowrap; font-weight:600; background:rgba(255,255,255,.92); padding:0 4px; border-radius:3px; }
   .tl-mark { position:absolute; top:-6px; bottom:-6px; width:0; border-left:2px dashed #94a3b8; z-index:1; }
-  .tl-mark span { position:absolute; top:-20px; left:-28px; font-size:11px; color:#64748b; white-space:nowrap; background:#fff; padding:0 3px; }
-  .tl-axis { display:grid; grid-template-columns:150px 1fr 54px; gap:10px; margin-top:30px; }
-  .tl-axis .ticks { position:relative; height:16px; font-size:11px; color:var(--muted); }
-  .tl-axis .ticks span { position:absolute; transform:translateX(-50%); }
+  .tl-mark span { position:absolute; top:-20px; left:0; transform:translateX(-50%); font-size:11px; color:#64748b; white-space:nowrap; background:#fff; padding:0 4px; }
+  .tl-axis { display:grid; grid-template-columns:var(--tl-left) minmax(0,1fr) var(--tl-right); gap:10px; margin-top:30px; }
+  .tl-axis .ticks { position:relative; height:16px; font-size:11px; color:var(--muted); min-width:0; width:100%; }
+  .tl-axis .ticks span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
 
   /* 周卡片 */
   .weeks { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; margin-top:16px; }
@@ -82,7 +91,8 @@
   .log time { color:var(--muted); font-size:12px; white-space:nowrap; min-width:78px; }
   .log .del { margin-left:auto; color:#cbd5e1; cursor:pointer; } .log .del:hover { color:var(--bad); }
   .tools { display:flex; gap:8px; justify-content:flex-end; margin-top:18px; }
-  @media (max-width:900px){ .grid4{grid-template-columns:repeat(2,1fr);} .weeks{grid-template-columns:1fr;} .tl-row,.tl-axis{grid-template-columns:100px 1fr 44px;} header .sub{display:none;} }
+  @media (max-width:900px){ .grid4{grid-template-columns:repeat(2,1fr);} .weeks{grid-template-columns:1fr;} header .sub{display:none;} }
+  @media (max-width:560px){ .grid4{grid-template-columns:1fr;} }
 </style>
 </head>
 <body>
@@ -90,6 +100,8 @@
   <div class="logo">bid<span>check</span></div>
   <nav class="nav">
     <a href="./index.html">核验演示</a>
+    <a href="./compare.html">横向对比</a>
+    <a href="./categories.html">核验分类表</a>
     <a href="./progress.html" class="active">项目进度表</a>
   </nav>
   <span class="sub">招投标 AI 合规核验 + 评测闭环 · 每周 12–15h</span>
@@ -101,7 +113,13 @@
   <div id="banner"></div>
 
   <section class="card">
-    <h2>时间轴</h2>
+    <div class="tl-head">
+      <h2>时间轴</h2>
+      <div class="tl-zoom">
+        <button type="button" data-zm="dev" class="on">开发冲刺期（12/1–2/8）</button>
+        <button type="button" data-zm="all">含春招全周期（至 4/30）</button>
+      </div>
+    </div>
     <div class="timeline" id="timeline"></div>
     <div class="tl-axis"><div></div><div class="ticks" id="ticks"></div><div></div></div>
   </section>
@@ -182,13 +200,14 @@ const STOP_TASK = "W3-1";
 const KEY = "bidcheck-progress-v1";
 
 /* ===== 状态 ===== */
-const S = Object.assign({ done:{}, hours:{}, notes:{}, logs:[] }, JSON.parse(localStorage.getItem(KEY) || "{}"));
+const S = Object.assign({ done:{}, hours:{}, notes:{}, logs:[], zoom:"dev" }, JSON.parse(localStorage.getItem(KEY) || "{}"));
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const D = s => new Date(s + "T00:00:00");
 const DAY = 864e5;
-const today = new Date(); today.setHours(0,0,0,0);
+let now = new Date();
+const today = new Date(now); today.setHours(0,0,0,0);
 const fmt = d => `${d.getMonth()+1}/${d.getDate()}`;
 const daysTo = s => Math.ceil((D(s) - today) / DAY);
 PLAN.forEach(w => w.tasks = w.tasks.map((t,i) => ({ id:`${w.id}-${i}`, ...(typeof t === "string" ? { t } : t) })));
@@ -200,6 +219,46 @@ function weekStatus(w) {
   if (today > D(w.end)) return { k:"late", label:`逾期 · ${done}/${total}`, pct };
   if (today >= D(w.start)) return { k:"cur", label:`本周 · ${done}/${total}`, pct };
   return { k:"todo", label:`${daysTo(w.start)} 天后开始`, pct };
+}
+
+function renderTimeline() {
+  now = new Date();
+  const tlRows = S.zoom === "dev" ? PLAN.filter(w => w.id !== "SP") : PLAN;
+  const t0 = D(tlRows[0].start);
+  const lastEnd = S.zoom === "dev" ? D("2027-02-08") : new Date(+D(tlRows[tlRows.length-1].end) + DAY);
+  const span = lastEnd - t0;
+  const pos = d => Math.max(0, Math.min(100, (d - t0) / span * 100));
+  const nowPct = pos(now);
+  const nowTx = nowPct < 6 ? "0%" : nowPct > 94 ? "-100%" : "-50%";
+  const nowLbl = `今天 ${fmt(now)}`;
+  document.querySelectorAll("[data-zm]").forEach(btn => btn.classList.toggle("on", btn.dataset.zm === S.zoom));
+
+  $("#timeline").innerHTML = tlRows.map(w => {
+    const st = weekStatus(w), l = pos(D(w.start)), r = pos(new Date(+D(w.end) + DAY));
+    return `<div class="tl-row"><div class="tl-name" title="${w.id} ${esc(w.name)}">${w.id} ${esc(w.name)}<small>${fmt(D(w.start))}–${fmt(D(w.end))}</small></div>
+      <div class="tl-track"><div class="tl-seg ${st.k==="done"?"done":st.k==="late"?"late":""}" style="left:${l}%;width:${Math.max(0.5, r-l)}%"><i style="width:${st.pct*100}%"></i></div></div>
+      <div class="tl-pct">${Math.round(st.pct*100)}%</div></div>`;
+  }).join("") +
+  `<div class="tl-overlay"><div></div><div class="tl-overlay-track">
+     ${now >= t0 && now <= lastEnd ? `<div class="tl-now" style="left:${nowPct}%;--now-tx:${nowTx}"><span>${nowLbl}</span></div>` : ""}
+     ${MILESTONES.filter(m => D(m.date) >= t0 && D(m.date) <= lastEnd).map(m => `<div class="tl-mark" style="left:${pos(D(m.date))}%"><span>${m.label} ${fmt(D(m.date))}</span></div>`).join("")}
+   </div><div></div></div>`;
+
+  // 根据轨道实时像素宽度自适应加密或抽稀日期刻度
+  const trackEl = $("#ticks");
+  const trackPx = trackEl ? trackEl.clientWidth || 600 : 600;
+  const totalDays = Math.round(span / DAY);
+  const maxTicks = Math.max(3, Math.floor(trackPx / 64));
+  const rawStep = Math.ceil(totalDays / maxTicks);
+  const stepChoices = [2, 3, 5, 7, 10, 14, 21, 28, 35];
+  const stepDays = stepChoices.find(s => s >= rawStep) || 35;
+  const ticks = [];
+  for (let d = new Date(t0); d <= lastEnd; d = new Date(+d + stepDays * DAY)) {
+    const p = pos(d);
+    const tx = p < 3 ? "0%" : p > 97 ? "-100%" : "-50%";
+    ticks.push(`<span style="left:${p}%;transform:translateX(${tx})">${fmt(d)}</span>`);
+  }
+  $("#ticks").innerHTML = ticks.join("");
 }
 
 function render() {
@@ -222,20 +281,7 @@ function render() {
   else { const cur = PLAN.find(w => weekStatus(w).k === "cur"); b = `<div class="banner ok">✓ 进度正常${cur ? `。本阶段目标：<b>${esc(cur.goal)}</b>` : ""}</div>`; }
   $("#banner").innerHTML = b;
 
-  const t0 = D(PLAN[0].start), t1 = D(PLAN[PLAN.length-1].end), span = t1 - t0;
-  const pos = d => Math.max(0, Math.min(100, (d - t0) / span * 100));
-  $("#timeline").innerHTML = PLAN.map(w => {
-    const st = weekStatus(w), l = pos(D(w.start)), r = pos(new Date(+D(w.end) + DAY));
-    return `<div class="tl-row"><div class="tl-name">${w.id} ${esc(w.name)}<small>${fmt(D(w.start))}–${fmt(D(w.end))}</small></div>
-      <div class="tl-track"><div class="tl-seg ${st.k==="done"?"done":st.k==="late"?"late":""}" style="left:${l}%;width:${r-l}%"><i style="width:${st.pct*100}%"></i></div></div>
-      <div class="tl-pct">${Math.round(st.pct*100)}%</div></div>`;
-  }).join("") +
-  `<div style="position:absolute;top:0;bottom:0;left:160px;right:64px;pointer-events:none">
-     ${today >= t0 && today <= t1 ? `<div class="tl-now" style="left:${pos(today)}%"></div>` : ""}
-     ${MILESTONES.map(m => `<div class="tl-mark" style="left:${pos(D(m.date))}%"><span>${m.label} ${fmt(D(m.date))}</span></div>`).join("")}
-   </div>`;
-  const ticks = []; for (let d = new Date(t0); d <= t1; d = new Date(+d + 14*DAY)) ticks.push(`<span style="left:${pos(d)}%">${fmt(d)}</span>`);
-  $("#ticks").innerHTML = ticks.join("");
+  renderTimeline();
 
   $("#weeks").innerHTML = PLAN.map(w => {
     const st = weekStatus(w), h = +S.hours[w.id] || 0;
@@ -269,6 +315,7 @@ function addLog() {
 }
 $("#logAdd").onclick = addLog;
 $("#logText").onkeydown = e => { if (e.key === "Enter") addLog(); };
+document.querySelectorAll("[data-zm]").forEach(btn => btn.onclick = () => { S.zoom = btn.dataset.zm; save(); render(); });
 
 $("#btnExport").onclick = () => {
   const a = Object.assign(document.createElement("a"), { href:URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"})), download:`bidcheck-progress-${today.toISOString().slice(0,10)}.json` });
@@ -286,6 +333,11 @@ if (!localStorage.getItem(KEY)) {
   save();
 }
 render();
+let _tlRaf = 0;
+const _scheduleTl = () => { cancelAnimationFrame(_tlRaf); _tlRaf = requestAnimationFrame(renderTimeline); };
+if (window.ResizeObserver) new ResizeObserver(_scheduleTl).observe($("#ticks"));
+window.addEventListener("resize", _scheduleTl);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", _scheduleTl);
 </script>
 </body>
 </html>

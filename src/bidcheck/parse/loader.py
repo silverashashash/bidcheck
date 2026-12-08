@@ -21,20 +21,37 @@ from bidcheck.schema import Page
 SUPPORTED_SUFFIXES = (".pdf", ".docx")
 
 
-def _clean_cell(value: str | None) -> str:
-    """清理单元格文本：保留内部换行（用 ' ↵ ' 标记并列情形），压缩多余空白。"""
+_CLAUSE_END_CHARS = ("。", "；", ";", "！", "？", "：", ":")
+
+
+def _clean_cell(value: str | None, *, merge_soft_wraps: bool = False) -> str:
+    """清理单元格文本：保留内部并列换行（' ↵ '），PDF 模式下自动缝合窄列排版折行。"""
     if not value:
         return ""
     lines = [" ".join(line.split()) for line in value.splitlines()]
     lines = [line for line in lines if line]
-    return " ↵ ".join(lines)
+    if not lines:
+        return ""
+    if not merge_soft_wraps or len(lines) == 1:
+        return " ↵ ".join(lines)
+
+    merged: list[str] = [lines[0]]
+    for nxt in lines[1:]:
+        prev = merged[-1]
+        # 若上一行以句号/分号等条款边界结尾，保留 ↵ 标记；否则属于 PDF 窄列排版折行，直接拼接
+        if prev.endswith(_CLAUSE_END_CHARS):
+            merged.append(nxt)
+        else:
+            sep = " " if (prev[-1].isascii() and nxt[0].isascii()) else ""
+            merged[-1] = f"{prev}{sep}{nxt}"
+    return " ↵ ".join(merged)
 
 
-def _format_table_rows(rows: list[list[str]]) -> str:
+def _format_table_rows(rows: list[list[str]], *, merge_soft_wraps: bool = False) -> str:
     """将二维字符串表格格式化为竖线分隔文本，跳过全空行。"""
     out: list[str] = []
     for row in rows:
-        cleaned = [_clean_cell(c) for c in row]
+        cleaned = [_clean_cell(c, merge_soft_wraps=merge_soft_wraps) for c in row]
         if any(cleaned):
             out.append(" | ".join(cleaned))
     return "\n".join(out)
@@ -80,7 +97,7 @@ def parse_pdf(path: str | Path, *, doc_id: str | None = None) -> list[Page]:
 
             for t in found_tables:
                 rows = [[c or "" for c in row] for row in t.extract()]
-                tbl_text = _format_table_rows(rows)
+                tbl_text = _format_table_rows(rows, merge_soft_wraps=True)
                 if tbl_text:
                     items.append((float(t.bbox[1]), float(t.bbox[0]), f"[表格]\n{tbl_text}"))
 

@@ -2,8 +2,342 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
-<meta http-equiv="refresh" content="0; url=./progress.html" />
-<title>跳转中…</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>bidcheck · 项目进度表</title>
+<style>
+  :root { --bg:#f5f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb; --brand:#2563eb;
+          --ok:#16a34a; --ok-bg:#ecfdf5; --warn:#d97706; --warn-bg:#fffbeb; --bad:#dc2626; --bad-bg:#fef2f2; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { background:#0f172a; color:#fff; padding:12px clamp(14px,2.5vw,28px); display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header .logo { font-weight:700; font-size:18px; letter-spacing:.5px; }
+  header .logo span { color:#60a5fa; }
+  header .sub { color:#94a3b8; font-size:13px; }
+  .nav { display:flex; gap:4px; background:#1e293b; padding:3px; border-radius:8px; margin-left:4px; }
+  .nav a { color:#cbd5e1; text-decoration:none; font-size:13px; padding:5px 12px; border-radius:6px; transition:.15s; white-space:nowrap; }
+  .nav a:hover { color:#fff; }
+  .nav a.active { background:#2563eb; color:#fff; font-weight:600; }
+  header .today { margin-left:auto; font-size:13px; color:#cbd5e1; white-space:nowrap; }
+  main { width:100%; max-width:1680px; margin:0 auto; padding:20px clamp(12px,2.5vw,28px) 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px clamp(12px,2vw,20px); min-width:0; }
+  h2 { font-size:15px; margin:0 0 12px; }
+  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+  .stat .num { font-size:26px; font-weight:700; } .stat .lbl { color:var(--muted); font-size:12px; margin-top:2px; }
+  .stat .bar { height:6px; background:#f1f5f9; border-radius:3px; margin-top:10px; overflow:hidden; }
+  .stat .bar i { display:block; height:100%; background:var(--brand); }
+  .stat.danger .num { color:var(--bad); } .stat.warn .num { color:var(--warn); }
+  .banner { padding:12px 16px; border-radius:10px; margin-bottom:16px; border:1px solid; }
+  .banner.ok { background:var(--ok-bg); border-color:#bbf7d0; color:#166534; }
+  .banner.warn { background:var(--warn-bg); border-color:#fde68a; color:#92400e; }
+  .banner.bad { background:var(--bad-bg); border-color:#fecaca; color:#991b1b; }
+
+  /* 时间轴（流体自适应列宽 + minmax(0,1fr) 防撑死） */
+  :root { --tl-left: clamp(92px, 14vw, 150px); --tl-right: clamp(38px, 5vw, 54px); }
+  .tl-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+  .tl-head h2 { margin:0; }
+  .tl-zoom { display:flex; gap:4px; background:#f1f5f9; padding:3px; border-radius:8px; max-width:100%; flex-wrap:wrap; }
+  .tl-zoom button { border:0; background:transparent; font-size:12px; color:var(--muted); padding:4px 10px; border-radius:6px; cursor:pointer; white-space:nowrap; }
+  .tl-zoom button.on { background:#fff; color:var(--text); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  .timeline { position:relative; margin:24px 0 4px; width:100%; }
+  .tl-row { display:grid; grid-template-columns:var(--tl-left) minmax(0,1fr) var(--tl-right); align-items:center; gap:10px; padding:5px 0; }
+  .tl-overlay { position:absolute; top:0; bottom:0; left:0; right:0; display:grid; grid-template-columns:var(--tl-left) minmax(0,1fr) var(--tl-right); gap:10px; pointer-events:none; }
+  .tl-overlay-track { position:relative; height:100%; min-width:0; }
+  .tl-name { font-size:13px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tl-name small { color:var(--muted); display:block; font-size:11px; }
+  .tl-track { position:relative; height:22px; background:#f8fafc; border-radius:6px; min-width:0; width:100%; }
+  .tl-seg { position:absolute; top:0; height:100%; border-radius:6px; background:#dbeafe; overflow:hidden; }
+  .tl-seg i { display:block; height:100%; background:var(--brand); }
+  .tl-seg.done { background:#bbf7d0; } .tl-seg.done i { background:var(--ok); }
+  .tl-seg.late { background:#fecaca; } .tl-seg.late i { background:var(--bad); }
+  .tl-pct { font-size:12px; color:var(--muted); text-align:right; font-variant-numeric:tabular-nums; }
+  .tl-now { position:absolute; top:-6px; bottom:-6px; width:2px; background:var(--bad); z-index:2; }
+  .tl-now span { position:absolute; bottom:-20px; left:0; transform:translateX(var(--now-tx, -50%)); font-size:11px; color:var(--bad); white-space:nowrap; font-weight:600; background:rgba(255,255,255,.92); padding:0 4px; border-radius:3px; }
+  .tl-mark { position:absolute; top:-6px; bottom:-6px; width:0; border-left:2px dashed #94a3b8; z-index:1; }
+  .tl-mark span { position:absolute; top:-20px; left:0; transform:translateX(-50%); font-size:11px; color:#64748b; white-space:nowrap; background:#fff; padding:0 4px; }
+  .tl-axis { display:grid; grid-template-columns:var(--tl-left) minmax(0,1fr) var(--tl-right); gap:10px; margin-top:30px; }
+  .tl-axis .ticks { position:relative; height:16px; font-size:11px; color:var(--muted); min-width:0; width:100%; }
+  .tl-axis .ticks span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+
+  /* 周卡片 */
+  .weeks { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; margin-top:16px; }
+  .week { border-left:4px solid var(--line); }
+  .week.current { border-left-color:var(--brand); box-shadow:0 0 0 2px #bfdbfe; }
+  .week.done { border-left-color:var(--ok); }
+  .week.late { border-left-color:var(--bad); }
+  .wk-head { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .wk-head b { font-size:14px; }
+  .wk-head .dates { color:var(--muted); font-size:12px; }
+  .pill { font-size:11px; padding:2px 8px; border-radius:999px; margin-left:auto; white-space:nowrap; }
+  .pill.cur { background:#dbeafe; color:var(--brand); } .pill.done { background:var(--ok-bg); color:var(--ok); }
+  .pill.late { background:var(--bad-bg); color:var(--bad); } .pill.todo { background:#f3f4f6; color:var(--muted); }
+  .goal { font-size:12px; color:var(--muted); margin-bottom:8px; }
+  .task { display:flex; align-items:flex-start; gap:8px; padding:5px 0; line-height:1.45; }
+  .task input { margin-top:3px; accent-color:var(--ok); cursor:pointer; }
+  .task.checked span { color:#9ca3af; text-decoration:line-through; }
+  .task .key { font-size:10px; background:var(--bad); color:#fff; padding:0 5px; border-radius:3px; margin-left:4px; vertical-align:1px; }
+  .wk-foot { display:flex; align-items:center; gap:10px; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); font-size:12px; color:var(--muted); }
+  .wk-foot input[type=number] { width:56px; padding:4px 6px; border:1px solid var(--line); border-radius:6px; }
+  .hbar { flex:1; height:6px; background:#f1f5f9; border-radius:3px; overflow:hidden; }
+  .hbar i { display:block; height:100%; background:#93c5fd; }
+  textarea { width:100%; margin-top:8px; border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; font-size:12px; resize:vertical; min-height:34px; }
+
+  /* 日志 */
+  .log-input { display:flex; gap:8px; }
+  .log-input input { flex:1; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:13px; }
+  .btn { padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; font-size:13px; }
+  .btn:hover { background:#f3f4f6; } .btn.primary { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .logs { margin-top:10px; max-height:240px; overflow:auto; }
+  .log { display:flex; gap:10px; padding:6px 0; border-bottom:1px solid #f1f5f9; font-size:13px; }
+  .log time { color:var(--muted); font-size:12px; white-space:nowrap; min-width:78px; }
+  .log .del { margin-left:auto; color:#cbd5e1; cursor:pointer; } .log .del:hover { color:var(--bad); }
+  .tools { display:flex; gap:8px; justify-content:flex-end; margin-top:18px; }
+  @media (max-width:900px){ .grid4{grid-template-columns:repeat(2,1fr);} .weeks{grid-template-columns:1fr;} header .sub{display:none;} }
+  @media (max-width:560px){ .grid4{grid-template-columns:1fr;} }
+</style>
 </head>
-<body><script>location.replace("./progress.html");</script></body>
+<body>
+<header>
+  <div class="logo">bid<span>check</span></div>
+  <nav class="nav">
+    <a href="./index.html">核验演示</a>
+    <a href="./compare.html">横向对比</a>
+    <a href="./categories.html">核验分类表</a>
+    <a href="./progress.html" class="active">项目进度表</a>
+  </nav>
+  <span class="sub">招投标 AI 合规核验 + 评测闭环 · 每周 12–15h</span>
+  <span class="today" id="today"></span>
+</header>
+
+<main>
+  <div class="grid4" id="stats"></div>
+  <div id="banner"></div>
+
+  <section class="card">
+    <div class="tl-head">
+      <h2>时间轴</h2>
+      <div class="tl-zoom">
+        <button type="button" data-zm="dev" class="on">开发冲刺期（12/1–2/8）</button>
+        <button type="button" data-zm="all">含春招全周期（至 4/30）</button>
+      </div>
+    </div>
+    <div class="timeline" id="timeline"></div>
+    <div class="tl-axis"><div></div><div class="ticks" id="ticks"></div><div></div></div>
+  </section>
+
+  <div class="weeks" id="weeks"></div>
+
+  <section class="card" style="margin-top:16px">
+    <h2>进展日志</h2>
+    <div class="log-input">
+      <input id="logText" placeholder="今天做了什么 / 遇到什么问题（回车保存）" />
+      <button class="btn primary" id="logAdd">记录</button>
+    </div>
+    <div class="logs" id="logs"></div>
+  </section>
+
+  <div class="tools">
+    <button class="btn" id="btnExport">导出进度（JSON 备份）</button>
+    <button class="btn" id="btnImport">导入进度</button>
+    <input type="file" id="fileImport" accept=".json" hidden />
+  </div>
+</main>
+
+<script>
+/* ===== 计划定义（改计划就改这里）===== */
+const PLAN = [
+  { id:"W1", name:"数据与解析", start:"2026-12-01", end:"2026-12-07",
+    goal:"拿到数据、定好核验项分类、文档能解析",
+    tasks:[
+      "申请 DeepSeek / 智谱 API key，填 .env，跑通 bidcheck.llm",
+      "下载 5 份公开招标文件（工程/货物/服务），登记 SOURCES.md",
+      "定稿核验项分类表（15–20 类：定义、是否废标、规则/LLM）",
+      "手工标注 1 份招标文件的全部核验要求（抽取真值）",
+      "解析模块：PDF/Word → 带页码 Page 列表" ] },
+  { id:"W2", name:"端到端粗版", start:"2026-12-08", end:"2026-12-14",
+    goal:"一对文件从头跑到尾，哪怕很粗糙",
+    tasks:[
+      "条款抽取（LLM 结构化输出）",
+      "long-context 基线核验跑通 1 对文件",
+      "缺陷注入脚本：从合格投标文件生成带已知缺陷的变体" ] },
+  { id:"W3", name:"评测框架", start:"2026-12-15", end:"2026-12-21",
+    goal:"拿到第一版评测数字",
+    tasks:[
+      "eval/run_eval.py：召回 / 误报 / 引用准确率 / 成本",
+      { t:"第一版评测数字 + 错误归因表", key:true } ] },
+  { id:"W4", name:"改进与对比", start:"2026-12-22", end:"2027-01-04",
+    goal:"规则 + RAG + Agent，方案 × 模型对比",
+    tasks:[
+      "规则引擎（金额 / 日期 / 数字）",
+      "RAG 方案",
+      "Agent 方案（工具调用）",
+      "方案 × 模型 对比表（DeepSeek / 智谱 / 本地 Qwen）" ] },
+  { id:"W5", name:"交付", start:"2027-01-05", end:"2027-01-18",
+    goal:"可展示：演示页 + 仓库 + 博客",
+    tasks:[
+      "演示页接入真实后端 + 3 分钟录屏",
+      "README 完善 + 评测报告博客（知乎/掘金）",
+      "推 GitHub 公开" ] },
+  { id:"W6", name:"求职准备", start:"2027-01-19", end:"2027-02-05",
+    goal:"简历、题库、模拟面试、小量投递",
+    tasks:[
+      "重写简历（bidcheck 放首位）",
+      "项目深挖题库（20 题）+ 模拟面试 2 轮",
+      "小量投递：每周 3–5 个，记录反馈" ] },
+  { id:"SP", name:"集中投递", start:"2027-02-15", end:"2027-04-30",
+    goal:"春节后金三银四集中冲刺",
+    tasks:[
+      "每周投递 10–15 个（路径 2/3 为主，路径 1 为辅）",
+      "每次面试后 24h 内复盘，补题库",
+      "拿到 offer 后用 /offer-decision 比较" ] }
+];
+const MILESTONES = [
+  { date:"2026-12-31", label:"止损线" },
+  { date:"2027-02-06", label:"春节" }
+];
+const HOURS_TARGET = 13;
+const STOP_DATE = "2026-12-31";
+const STOP_TASK = "W3-1";
+const KEY = "bidcheck-progress-v1";
+
+/* ===== 状态 ===== */
+const S = Object.assign({ done:{}, hours:{}, notes:{}, logs:[], zoom:"dev" }, JSON.parse(localStorage.getItem(KEY) || "{}"));
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const D = s => new Date(s + "T00:00:00");
+const DAY = 864e5;
+let now = new Date();
+const today = new Date(now); today.setHours(0,0,0,0);
+const fmt = d => `${d.getMonth()+1}/${d.getDate()}`;
+const daysTo = s => Math.ceil((D(s) - today) / DAY);
+PLAN.forEach(w => w.tasks = w.tasks.map((t,i) => ({ id:`${w.id}-${i}`, ...(typeof t === "string" ? { t } : t) })));
+
+function weekStatus(w) {
+  const total = w.tasks.length, done = w.tasks.filter(t => S.done[t.id]).length;
+  const pct = total ? done / total : 0;
+  if (done === total) return { k:"done", label:"已完成", pct };
+  if (today > D(w.end)) return { k:"late", label:`逾期 · ${done}/${total}`, pct };
+  if (today >= D(w.start)) return { k:"cur", label:`本周 · ${done}/${total}`, pct };
+  return { k:"todo", label:`${daysTo(w.start)} 天后开始`, pct };
+}
+
+function renderTimeline() {
+  now = new Date();
+  const tlRows = S.zoom === "dev" ? PLAN.filter(w => w.id !== "SP") : PLAN;
+  const t0 = D(tlRows[0].start);
+  const lastEnd = S.zoom === "dev" ? D("2027-02-08") : new Date(+D(tlRows[tlRows.length-1].end) + DAY);
+  const span = lastEnd - t0;
+  const pos = d => Math.max(0, Math.min(100, (d - t0) / span * 100));
+  const nowPct = pos(now);
+  const nowTx = nowPct < 6 ? "0%" : nowPct > 94 ? "-100%" : "-50%";
+  const nowLbl = `今天 ${fmt(now)}`;
+  document.querySelectorAll("[data-zm]").forEach(btn => btn.classList.toggle("on", btn.dataset.zm === S.zoom));
+
+  $("#timeline").innerHTML = tlRows.map(w => {
+    const st = weekStatus(w), l = pos(D(w.start)), r = pos(new Date(+D(w.end) + DAY));
+    return `<div class="tl-row"><div class="tl-name" title="${w.id} ${esc(w.name)}">${w.id} ${esc(w.name)}<small>${fmt(D(w.start))}–${fmt(D(w.end))}</small></div>
+      <div class="tl-track"><div class="tl-seg ${st.k==="done"?"done":st.k==="late"?"late":""}" style="left:${l}%;width:${Math.max(0.5, r-l)}%"><i style="width:${st.pct*100}%"></i></div></div>
+      <div class="tl-pct">${Math.round(st.pct*100)}%</div></div>`;
+  }).join("") +
+  `<div class="tl-overlay"><div></div><div class="tl-overlay-track">
+     ${now >= t0 && now <= lastEnd ? `<div class="tl-now" style="left:${nowPct}%;--now-tx:${nowTx}"><span>${nowLbl}</span></div>` : ""}
+     ${MILESTONES.filter(m => D(m.date) >= t0 && D(m.date) <= lastEnd).map(m => `<div class="tl-mark" style="left:${pos(D(m.date))}%"><span>${m.label} ${fmt(D(m.date))}</span></div>`).join("")}
+   </div><div></div></div>`;
+
+  // 根据轨道实时像素宽度自适应加密或抽稀日期刻度
+  const trackEl = $("#ticks");
+  const trackPx = trackEl ? trackEl.clientWidth || 600 : 600;
+  const totalDays = Math.round(span / DAY);
+  const maxTicks = Math.max(3, Math.floor(trackPx / 64));
+  const rawStep = Math.ceil(totalDays / maxTicks);
+  const stepChoices = [2, 3, 5, 7, 10, 14, 21, 28, 35];
+  const stepDays = stepChoices.find(s => s >= rawStep) || 35;
+  const ticks = [];
+  for (let d = new Date(t0); d <= lastEnd; d = new Date(+d + stepDays * DAY)) {
+    const p = pos(d);
+    const tx = p < 3 ? "0%" : p > 97 ? "-100%" : "-50%";
+    ticks.push(`<span style="left:${p}%;transform:translateX(${tx})">${fmt(d)}</span>`);
+  }
+  $("#ticks").innerHTML = ticks.join("");
+}
+
+function render() {
+  $("#today").textContent = `今天 ${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
+  const all = PLAN.flatMap(w => w.tasks), done = all.filter(t => S.done[t.id]).length;
+  const hrs = Object.values(S.hours).reduce((a,b) => a + (+b||0), 0);
+  const elapsedWeeks = PLAN.filter(w => w.id !== "SP" && today >= D(w.start))
+    .reduce((a,w) => a + Math.max(1, Math.round((Math.min(today, D(w.end)) - D(w.start)) / DAY / 7 + .4)), 0);
+  const stopDays = daysTo(STOP_DATE), cny = daysTo("2027-02-06");
+  $("#stats").innerHTML = `
+    <div class="card stat"><div class="num">${Math.round(done/all.length*100)}%</div><div class="lbl">总进度 · ${done}/${all.length} 项</div><div class="bar"><i style="width:${done/all.length*100}%"></i></div></div>
+    <div class="card stat ${stopDays<=7 && !S.done[STOP_TASK] ? "danger" : stopDays<=14 && !S.done[STOP_TASK] ? "warn" : ""}"><div class="num">${S.done[STOP_TASK] ? "✓" : stopDays + " 天"}</div><div class="lbl">距止损线 12/31（第一版评测数字）</div></div>
+    <div class="card stat"><div class="num">${cny} 天</div><div class="lbl">距春节 2/6 · 之后集中投递</div></div>
+    <div class="card stat"><div class="num">${hrs}h</div><div class="lbl">累计投入 · 目标约 ${elapsedWeeks * HOURS_TARGET}h（至今）</div><div class="bar"><i style="width:${Math.min(100, hrs/Math.max(1,elapsedWeeks*HOURS_TARGET)*100)}%"></i></div></div>`;
+
+  const late = PLAN.filter(w => weekStatus(w).k === "late");
+  let b;
+  if (today > D(STOP_DATE) && !S.done[STOP_TASK]) b = `<div class="banner bad">⛔ 已过 12/31 止损线，仍没有第一版评测数字：<b>立刻砍范围</b>，停止加新功能，先让评测跑通。</div>`;
+  else if (late.length) b = `<div class="banner warn">⚠️ 有 ${late.length} 个阶段逾期：${late.map(w => w.id + " " + w.name).join("、")}。先补完再往前推，别并行开新坑。</div>`;
+  else { const cur = PLAN.find(w => weekStatus(w).k === "cur"); b = `<div class="banner ok">✓ 进度正常${cur ? `。本阶段目标：<b>${esc(cur.goal)}</b>` : ""}</div>`; }
+  $("#banner").innerHTML = b;
+
+  renderTimeline();
+
+  $("#weeks").innerHTML = PLAN.map(w => {
+    const st = weekStatus(w), h = +S.hours[w.id] || 0;
+    const weeks = Math.max(1, Math.round((D(w.end) - D(w.start)) / DAY / 7 + .4));
+    const target = w.id === "SP" ? 0 : weeks * HOURS_TARGET;
+    return `<div class="card week ${st.k==="cur"?"current":st.k}">
+      <div class="wk-head"><b>${w.id} · ${esc(w.name)}</b><span class="dates">${fmt(D(w.start))} – ${fmt(D(w.end))}</span><span class="pill ${st.k}">${st.label}</span></div>
+      <div class="goal">🎯 ${esc(w.goal)}</div>
+      ${w.tasks.map(t => `<label class="task ${S.done[t.id]?"checked":""}"><input type="checkbox" data-id="${t.id}" ${S.done[t.id]?"checked":""}/><span>${esc(t.t)}${t.key?'<span class="key">止损</span>':""}</span></label>`).join("")}
+      <div class="wk-foot">投入 <input type="number" min="0" step="0.5" data-h="${w.id}" value="${h||""}" placeholder="0"/> h
+        ${target ? `<div class="hbar"><i style="width:${Math.min(100,h/target*100)}%"></i></div><span>目标 ${target}h</span>` : ""}</div>
+      <textarea data-n="${w.id}" placeholder="本阶段备注 / 卡点 / 复盘">${esc(S.notes[w.id]||"")}</textarea>
+    </div>`;
+  }).join("");
+  document.querySelectorAll("[data-id]").forEach(el => el.onchange = () => {
+    S.done[el.dataset.id] = el.checked || undefined; if (!el.checked) delete S.done[el.dataset.id];
+    save(); render();
+  });
+  document.querySelectorAll("[data-h]").forEach(el => el.onchange = () => { S.hours[el.dataset.h] = +el.value || 0; save(); render(); });
+  document.querySelectorAll("[data-n]").forEach(el => el.oninput = () => { S.notes[el.dataset.n] = el.value; save(); });
+
+  $("#logs").innerHTML = S.logs.length ? S.logs.map((l,i) => `<div class="log"><time>${l.d}</time><span>${esc(l.t)}</span><span class="del" data-del="${i}" title="删除">✕</span></div>`).join("")
+    : `<div style="color:var(--muted);font-size:12px;padding:10px 0">还没有记录。每次干完活写一句，面试时就是现成的项目故事素材。</div>`;
+  document.querySelectorAll("[data-del]").forEach(el => el.onclick = () => { if (confirm("删除这条记录？")) { S.logs.splice(+el.dataset.del,1); save(); render(); } });
+}
+
+function addLog() {
+  const v = $("#logText").value.trim(); if (!v) return;
+  const n = new Date(); S.logs.unshift({ d:`${n.getMonth()+1}/${n.getDate()} ${String(n.getHours()).padStart(2,"0")}:${String(n.getMinutes()).padStart(2,"0")}`, t:v });
+  $("#logText").value = ""; save(); render();
+}
+$("#logAdd").onclick = addLog;
+$("#logText").onkeydown = e => { if (e.key === "Enter") addLog(); };
+document.querySelectorAll("[data-zm]").forEach(btn => btn.onclick = () => { S.zoom = btn.dataset.zm; save(); render(); });
+
+$("#btnExport").onclick = () => {
+  const a = Object.assign(document.createElement("a"), { href:URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"})), download:`bidcheck-progress-${today.toISOString().slice(0,10)}.json` });
+  a.click();
+};
+$("#btnImport").onclick = () => $("#fileImport").click();
+$("#fileImport").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { Object.assign(S, { done:{}, hours:{}, notes:{}, logs:[] }, JSON.parse(await f.text())); save(); render(); alert("已导入"); }
+  catch { alert("文件格式不对"); }
+};
+
+if (!localStorage.getItem(KEY)) {
+  S.logs = [{ d:"12/1", t:"确定方向与范围；建立代码骨架（~/DEV/bidcheck）、模型调用层、演示页原型" }];
+  save();
+}
+render();
+let _tlRaf = 0;
+const _scheduleTl = () => { cancelAnimationFrame(_tlRaf); _tlRaf = requestAnimationFrame(renderTimeline); };
+if (window.ResizeObserver) new ResizeObserver(_scheduleTl).observe($("#ticks"));
+window.addEventListener("resize", _scheduleTl);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", _scheduleTl);
+</script>
+</body>
 </html>

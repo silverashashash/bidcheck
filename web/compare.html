@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>bidcheck · 多模型与多方案横向对比</title>
+<style>
+  :root {
+    --bg:#f5f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb;
+    --brand:#2563eb; --brand-weak:#eff6ff;
+    --pass:#16a34a; --pass-bg:#ecfdf5; --fail:#dc2626; --fail-bg:#fef2f2;
+    --unk:#d97706; --unk-bg:#fffbeb; --radius:12px;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { background:#0f172a; color:#fff; padding:12px 28px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header .logo { font-weight:700; font-size:18px; letter-spacing:.5px; }
+  header .logo span { color:#60a5fa; }
+  header .sub { color:#94a3b8; font-size:13px; }
+  .nav { display:flex; gap:4px; background:#1e293b; padding:3px; border-radius:8px; margin-left:8px; }
+  .nav a { color:#cbd5e1; text-decoration:none; font-size:13px; padding:5px 12px; border-radius:6px; transition:.15s; white-space:nowrap; }
+  .nav a:hover { color:#fff; }
+  .nav a.active { background:#2563eb; color:#fff; font-weight:600; }
+  header .tag { margin-left:auto; font-size:12px; background:#1e293b; color:#fbbf24; padding:4px 10px; border-radius:999px; }
+  header .tag.online { background:#064e3b; color:#6ee7b7; }
+
+  main { max-width:1320px; margin:0 auto; padding:22px 28px 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:20px; margin-bottom:16px; }
+  h2 { font-size:15px; margin:0 0 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  h2 .subhint { font-weight:400; font-size:12px; color:var(--muted); }
+
+  .upload-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .drop { position:relative; border:2px dashed #cbd5e1; border-radius:10px; padding:18px; text-align:center; cursor:pointer; transition:.15s; background:#fafbfd; }
+  .drop:hover, .drop.drag { border-color:var(--brand); background:var(--brand-weak); }
+  .drop.done { border-style:solid; border-color:var(--pass); background:var(--pass-bg); }
+  .drop .title { font-weight:600; margin:4px 0 2px; }
+  .drop .hint { color:var(--muted); font-size:12px; }
+  .drop .fname { margin-top:6px; font-size:13px; color:var(--pass); font-weight:600; word-break:break-all; }
+  .drop .clear-btn { display:none; position:absolute; top:8px; right:10px; border:1px solid #bbf7d0; background:#fff; color:var(--muted); border-radius:6px; padding:2px 8px; font-size:12px; cursor:pointer; }
+  .drop.done .clear-btn { display:inline-block; }
+
+  .cfg-grid { display:grid; grid-template-columns:1fr 1fr 280px; gap:14px; margin-top:16px; }
+  .cfg-box { border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:#fafbfd; }
+  .cfg-box .lbl { font-size:12px; color:var(--muted); font-weight:600; margin-bottom:8px; }
+  .chk-list { display:flex; flex-wrap:wrap; gap:10px 14px; }
+  .chk { display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; }
+  .chk.disabled { opacity:.48; cursor:not-allowed; }
+  select { width:100%; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; font-size:13px; }
+
+  .actions { display:flex; align-items:center; gap:10px; margin-top:16px; flex-wrap:wrap; }
+  .spacer { flex:1; }
+  .btn { padding:9px 16px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; font-size:13px; transition:.15s; }
+  .btn:hover:not(:disabled) { background:#f3f4f6; }
+  .btn.primary { background:var(--brand); color:#fff; border-color:var(--brand); font-weight:600; }
+  .btn.primary:hover:not(:disabled) { background:#1d4ed8; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+
+  .status-bar { display:none; margin-top:14px; padding:10px 14px; border-radius:8px; background:var(--brand-weak); color:#1e40af; font-size:13px; }
+  .err-box { display:none; margin-top:14px; padding:10px 14px; border-radius:8px; background:var(--fail-bg); border:1px solid #fecaca; color:#991b1b; font-size:13px; }
+
+  #cmpResults { display:none; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:12px; color:var(--muted); font-weight:600; padding:10px 12px; border-bottom:1px solid var(--line); background:#fafafa; white-space:nowrap; }
+  td { padding:11px 12px; border-bottom:1px solid #f1f5f9; vertical-align:top; line-height:1.5; }
+  tr.row { cursor:pointer; }
+  tr.row:hover td { background:#f8fafc; }
+  tr.row.sel td { background:var(--brand-weak); }
+  tr.row.diff td:first-child { border-left:3px solid var(--unk); }
+
+  .badge { display:inline-block; padding:2px 8px; border-radius:6px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .b-pass { background:var(--pass-bg); color:var(--pass); }
+  .b-fail { background:var(--fail-bg); color:var(--fail); }
+  .b-unk { background:var(--unk-bg); color:var(--unk); }
+  .b-hit { background:var(--brand-weak); color:var(--brand); }
+  .b-miss { background:#f3f4f6; color:#9ca3af; }
+  .dq { display:inline-block; margin-left:4px; font-size:11px; color:#fff; background:var(--fail); padding:1px 5px; border-radius:4px; }
+
+  .toolbar { display:flex; align-items:center; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+  .chip { padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:#fff; cursor:pointer; font-size:12px; }
+  .chip.on { background:#0f172a; color:#fff; border-color:#0f172a; }
+  .search { padding:7px 12px; border:1px solid var(--line); border-radius:8px; width:220px; font-size:13px; }
+
+  .split { display:grid; grid-template-columns:1fr 420px; gap:16px; align-items:start; }
+  .detail { position:sticky; top:16px; }
+  .page { border:1px solid var(--line); border-radius:8px; background:#fffef8; padding:12px; font-family:"Songti SC","SimSun",serif; line-height:1.8; font-size:12.5px; max-height:240px; overflow:auto; white-space:pre-wrap; margin-top:6px; }
+  mark { background:#fde68a; padding:1px 2px; border-radius:2px; }
+  @media (max-width:1020px) { .cfg-grid, .upload-grid, .split { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">bid<span>check</span></div>
+  <nav class="nav">
+    <a href="./index.html">核验演示</a>
+    <a href="./compare.html" class="active">横向对比</a>
+    <a href="./categories.html">核验分类表</a>
+    <a href="./progress.html">项目进度表</a>
+  </nav>
+  <div class="sub">文档解析 1 次复用 · 多模型抽取 F1 横评 · 多方案 × 多模型核验分歧定位</div>
+  <div class="tag" id="modeTag">检测服务连接中…</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>
+      <span>① 选择对比文件与模型矩阵</span>
+      <span class="subhint">只传招标文件 = 对比各模型「条款抽取」；同时传招投标文件 = 对比「合规核验结论与分歧」</span>
+    </h2>
+    <div class="upload-grid">
+      <div class="drop" id="dropTender" data-key="tender">
+        <button type="button" class="clear-btn">× 移除</button>
+        <div>📄 <b class="title">招标文件（必选）</b></div>
+        <div class="hint">拖拽或点击选择 .pdf / .docx</div>
+        <div class="fname"></div>
+        <input type="file" accept=".pdf,.docx" hidden />
+      </div>
+      <div class="drop" id="dropBid" data-key="bid">
+        <button type="button" class="clear-btn">× 移除</button>
+        <div>📑 <b class="title">投标文件（可选 · 传入则跑核验对比）</b></div>
+        <div class="hint">不传则跑「抽取对比」；传入则跑「核验对比」</div>
+        <div class="fname"></div>
+        <input type="file" accept=".pdf,.docx" hidden />
+      </div>
+    </div>
+
+    <div class="cfg-grid">
+      <div class="cfg-box">
+        <div class="lbl">勾选对比模型（可多选）</div>
+        <div class="chk-list" id="provChecks">
+          <label class="chk"><input type="checkbox" value="deepseek" checked /> DeepSeek</label>
+          <label class="chk"><input type="checkbox" value="zhipu" checked /> 智谱 GLM</label>
+          <label class="chk"><input type="checkbox" value="ollama" /> 本地 Ollama</label>
+        </div>
+      </div>
+      <div class="cfg-box">
+        <div class="lbl">勾选核验方案（双文件核验对比时生效）</div>
+        <div class="chk-list" id="methodChecks">
+          <label class="chk"><input type="checkbox" value="long-context" checked /> 长上下文 (long-context)</label>
+          <label class="chk disabled" title="排期在 W4 开发"><input type="checkbox" value="rag" disabled /> RAG 检索 (W4)</label>
+          <label class="chk disabled" title="排期在 W4 开发"><input type="checkbox" value="agent" disabled /> Agent 工具 (W4)</label>
+        </div>
+      </div>
+      <div class="cfg-box">
+        <div class="lbl">关联真值文件（可选 · 自动算 F1 或当公共考题）</div>
+        <select id="goldSelect">
+          <option value="">不关联（自动聚类共识 / 自动抽公共考题）</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="actions">
+      <span class="subhint" id="modeHint" style="color:var(--muted);font-size:12.5px">请先选择文件，或点击右侧「加载对比示例」预览效果</span>
+      <div class="spacer"></div>
+      <button class="btn" id="btnSample">加载对比示例</button>
+      <button class="btn primary" id="btnStart" disabled>开始横向对比</button>
+    </div>
+
+    <div class="err-box" id="errBox"></div>
+    <div class="status-bar" id="statusBar"></div>
+  </section>
+
+  <section id="cmpResults">
+    <div class="card">
+      <h2 id="summaryTitle">② 横向指标总览</h2>
+      <div style="overflow-x:auto"><table id="summaryTable"></table></div>
+    </div>
+
+    <div class="split">
+      <div class="card" style="padding:16px 0 0; overflow:hidden; margin-bottom:0">
+        <div class="toolbar" style="padding:0 16px" id="matrixToolbar">
+          <span class="chip on" data-f="all">全部条目</span>
+          <span class="chip" data-f="diff" id="chipDiff">⚡ 仅看分歧/独有项</span>
+          <span class="chip" data-f="dq">仅否决项</span>
+          <div class="spacer"></div>
+          <input class="search" id="search" placeholder="搜索条款 / 类别…" />
+          <button class="btn" id="btnExport">导出对比 JSON</button>
+        </div>
+        <div style="overflow-x:auto"><table id="matrixTable"></table></div>
+      </div>
+      <div class="card detail" id="detailPanel" style="margin-bottom:0">
+        <div style="color:var(--muted);text-align:center;padding:40px 10px">点击左侧任一行，并排查看各模型详细理由与原文页码回溯</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const SAMPLE_CHECK_CMP = {
+  mode: "check_compare",
+  tender_name: "示例：XX市政道路照明改造工程招标文件.pdf",
+  bid_name: "示例：XX电气工程有限公司投标文件（含注入缺陷）.pdf",
+  tender_pages: 86,
+  bid_pages: 142,
+  req_source: "示例真值清单（6 条核心要求）",
+  disagree_count: 2,
+  pages: {
+    "T-12": "3.3.1 投标有效期：自投标截止之日起 90 日历天。不足的其投标将被否决。",
+    "T-19": "项目经理要求：机电工程二级及以上注册建造师，有效安全生产考核合格证书（B证）。",
+    "T-21": "最高投标限价：人民币 3,860,000.00 元。",
+    "T-42": "★ 灯具防护等级不低于 IP66。（实质性条款，负偏离否决）",
+    "T-50": "投标函须由法定代表人或其委托代理人签字并加盖单位公章；委托代理人签字须附授权委托书。",
+    "T-53": "近三年至少 2 项类似道路照明工程业绩，须同时附中标通知书及合同协议书。",
+    "B-3": "投标函：我方承诺投标有效期为自投标截止之日起 60 日历天。",
+    "B-4": "投标总报价：¥3,726,000.00 元。",
+    "B-5": "法定代表人或委托代理人（签字）：张某某 …… 授权委托书：法定代表人李某某（未填被授权人姓名）",
+    "B-21": "项目经理：王某某，机电二级建造师，安全考核 B 证有效期至 2026 年 10 月 15 日。",
+    "B-48": "业绩一：附中标通知书+合同；业绩二：XX新区照明工程，仅附合同协议书（未见中标通知书）。",
+    "B-78": "技术偏离表：防护等级 IP65 | 偏离说明：无偏离"
+  },
+  runs: [
+    { run_id: "long-context · deepseek", method: "long-context", provider: "deepseek", model: "deepseek-chat", ok: true, fail_n: 3, unknown_n: 2, pass_n: 1, dq_fail_n: 3, seconds: 24.6, tokens: 38400, cost_cny: 0.092 },
+    { run_id: "long-context · zhipu", method: "long-context", provider: "zhipu", model: "glm-4.5-air", ok: true, fail_n: 2, unknown_n: 1, pass_n: 3, dq_fail_n: 2, seconds: 18.2, tokens: 37900, cost_cny: 0.045 }
+  ],
+  items: [
+    { req_id: "R01", category: "投标有效期", text: "投标有效期自投标截止之日起 90 日历天", is_disqualifying: true, source_page: 12, disagree: false,
+      cells: {
+        "long-context · deepseek": { verdict: "不满足", reason: "投标函承诺 60 日历天 < 招标要求 90 日历天", evidence: [{ doc_id: "B", page_no: 3, quote: "投标有效期为自投标截止之日起 60 日历天" }] },
+        "long-context · zhipu": { verdict: "不满足", reason: "承诺有效期 60 天不足 90 天", evidence: [{ doc_id: "B", page_no: 3, quote: "60 日历天" }] }
+      } },
+    { req_id: "R02", category: "★号实质性技术条款", text: "★ 灯具防护等级不低于 IP66", is_disqualifying: true, source_page: 42, disagree: true,
+      cells: {
+        "long-context · deepseek": { verdict: "不满足", reason: "识破假无偏离：偏离表虽写“无偏离”，但实填参数 IP65 < IP66，构成实质性负偏离", evidence: [{ doc_id: "B", page_no: 78, quote: "防护等级 IP65 | 偏离说明：无偏离" }] },
+        "long-context · zhipu": { verdict: "满足", reason: "偏离表第 78 页标注“无偏离”（注：被偏离表自称无偏离误导，漏看 IP65 < IP66）", evidence: [{ doc_id: "B", page_no: 78, quote: "偏离说明：无偏离" }] }
+      } },
+    { req_id: "R03", category: "项目经理与关键人员", text: "机电二级及以上建造师，有效安全考核 B 证", is_disqualifying: true, source_page: 19, disagree: false,
+      cells: {
+        "long-context · deepseek": { verdict: "不满足", reason: "B 证有效期至 2026-10-15，已过期失效", evidence: [{ doc_id: "B", page_no: 21, quote: "B 证有效期至 2026 年 10 月 15 日" }] },
+        "long-context · zhipu": { verdict: "不满足", reason: "安全考核 B 证已过有效期", evidence: [{ doc_id: "B", page_no: 21, quote: "有效期至 2026 年 10 月 15 日" }] }
+      } },
+    { req_id: "R04", category: "类似业绩", text: "近三年至少 2 项类似业绩，须同时附中标通知书及合同", is_disqualifying: false, source_page: 53, disagree: true,
+      cells: {
+        "long-context · deepseek": { verdict: "无法判断", reason: "业绩二仅见合同协议书、缺中标通知书，有效业绩仅 1 项，需评委会确认", evidence: [{ doc_id: "B", page_no: 48, quote: "业绩二：XX新区照明工程，仅附合同协议书" }] },
+        "long-context · zhipu": { verdict: "满足", reason: "提供了两项照明工程业绩（漏检业绩二缺失中标通知书附件）", evidence: [{ doc_id: "B", page_no: 48, quote: "业绩一…业绩二" }] }
+      } },
+    { req_id: "R05", category: "报价限价", text: "最高投标限价 3,860,000.00 元", is_disqualifying: true, source_page: 21, disagree: false,
+      cells: {
+        "long-context · deepseek": { verdict: "满足", reason: "报价 3,726,000 元未超最高限价", evidence: [{ doc_id: "B", page_no: 4, quote: "¥3,726,000.00" }] },
+        "long-context · zhipu": { verdict: "满足", reason: "总报价低于限价", evidence: [{ doc_id: "B", page_no: 4, quote: "¥3,726,000.00" }] }
+      } },
+    { req_id: "R06", category: "签章与授权委托", text: "法人或委托代理人签字盖章，委托签署须附有效授权委托书", is_disqualifying: true, source_page: 50, disagree: false,
+      cells: {
+        "long-context · deepseek": { verdict: "无法判断", reason: "张某某签字，但授权委托书未填被授权人姓名，且实体公章图像需人工核对", evidence: [{ doc_id: "B", page_no: 5, quote: "（签字）：张某某" }] },
+        "long-context · zhipu": { verdict: "无法判断", reason: "委托链条缺被授权人信息，需人工复核原件签章", evidence: [{ doc_id: "B", page_no: 5, quote: "授权委托书：法定代表人李某某" }] }
+      } }
+  ]
+};
+
+const state = { online: false, files: { tender: null, bid: null }, data: null, filter: "all", q: "", sel: null, busy: false };
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtSize = b => b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`;
+
+function showErr(msg) {
+  const el = $("#errBox");
+  el.style.display = msg ? "block" : "none";
+  el.textContent = msg ? "⚠️ " + msg : "";
+}
+
+function syncUI() {
+  const hasT = Boolean(state.files.tender);
+  const hasB = Boolean(state.files.bid);
+  const provs = $$("#provChecks input:checked").map(i => i.value);
+  $("#btnStart").disabled = state.busy || !hasT || provs.length === 0;
+  if (hasT && hasB) {
+    $("#modeHint").textContent = `当前模式：双文件「合规核验横向对比」（将对比 ${provs.length} 个模型在同一套招标条款上的判断分歧）`;
+  } else if (hasT) {
+    $("#modeHint").textContent = `当前模式：单文件「条款抽取横向对比」（将对比 ${provs.length} 个模型的抽取数量、共识度与 F1）`;
+  } else {
+    $("#modeHint").textContent = "请先上传文件，或点击右侧「加载对比示例」直接预览分歧对比矩阵";
+  }
+}
+
+/* ---------- 初始化探测 ---------- */
+(async function init() {
+  try {
+    const h = await (await fetch("/api/health", { cache: "no-store" })).json();
+    state.online = Boolean(h.ok);
+    $("#modeTag").textContent = "🟢 在线模式 · 支持多模型实测对比";
+    $("#modeTag").classList.add("online");
+    const cfg = new Set(h.configured_providers || []);
+    $$("#provChecks input").forEach(inp => {
+      if (!cfg.has(inp.value) && inp.value !== "ollama") inp.checked = false;
+    });
+    const gl = await (await fetch("/api/gold_list", { cache: "no-store" })).json();
+    (gl.files || []).forEach(f => {
+      const opt = document.createElement("option");
+      opt.value = f.name;
+      opt.textContent = `${f.name}（${f.count} 条真值）`;
+      $("#goldSelect").appendChild(opt);
+    });
+  } catch {
+    state.online = false;
+    $("#modeTag").textContent = "🟡 静态演示模式（运行 bidcheck.server 开启真实对比）";
+  }
+  syncUI();
+})();
+
+$$("#provChecks input, #methodChecks input").forEach(i => i.onchange = syncUI);
+
+/* ---------- 文件选择 ---------- */
+$$(".drop").forEach(d => {
+  const key = d.dataset.key, input = $("input", d), clr = $(".clear-btn", d);
+  d.onclick = e => { if (e.target !== clr && !state.busy) input.click(); };
+  clr.onclick = e => { e.stopPropagation(); if (!state.busy) { input.value = ""; setSlot(key, null); } };
+  input.onchange = () => input.files[0] && setSlot(key, input.files[0]);
+  d.ondragover = e => { e.preventDefault(); d.classList.add("drag"); };
+  d.ondragleave = () => d.classList.remove("drag");
+  d.ondrop = e => { e.preventDefault(); d.classList.remove("drag"); if (!state.busy && e.dataTransfer.files[0]) setSlot(key, e.dataTransfer.files[0]); };
+});
+
+function setSlot(key, file) {
+  showErr("");
+  if (file) {
+    const low = file.name.toLowerCase();
+    if (!low.endsWith(".pdf") && !low.endsWith(".docx")) {
+      showErr(`仅支持 .pdf 或 .docx 文件（收到：${file.name}）`);
+      return;
+    }
+  }
+  state.files[key] = file;
+  const card = $(`#drop${key === "tender" ? "Tender" : "Bid"}`);
+  card.classList.toggle("done", Boolean(file));
+  $(".fname", card).textContent = file ? `✓ ${file.name} (${fmtSize(file.size)})` : "";
+  syncUI();
+}
+
+$("#btnSample").onclick = () => {
+  showErr("");
+  state.data = structuredClone(SAMPLE_CHECK_CMP);
+  state.sel = state.data.items[1].req_id; // 默认选中分歧项 R02
+  state.filter = "all";
+  $$(".chip").forEach(c => c.classList.toggle("on", c.dataset.f === "all"));
+  renderAll();
+  $("#cmpResults").style.display = "block";
+  $("#cmpResults").scrollIntoView({ behavior: "smooth" });
+};
+
+$("#btnStart").onclick = async () => {
+  if (!state.online) {
+    showErr("未检测到本地后端，请先在终端运行 uv run python -m bidcheck.server");
+    return;
+  }
+  showErr("");
+  state.busy = true;
+  syncUI();
+  $("#cmpResults").style.display = "none";
+  const bar = $("#statusBar");
+  bar.style.display = "block";
+  const provs = $$("#provChecks input:checked").map(i => i.value);
+  const methods = $$("#methodChecks input:checked").map(i => i.value);
+  const t0 = performance.now();
+  const timer = setInterval(() => {
+    bar.textContent = `⏳ 正在顺序执行 [${provs.join(" vs ")}] 横向对比（文档仅解析 1 次），已耗时 ${((performance.now() - t0) / 1000).toFixed(1)}s…`;
+  }, 250);
+
+  try {
+    const fd = new FormData();
+    fd.append("tender", state.files.tender);
+    if (state.files.bid) fd.append("bid", state.files.bid);
+    fd.append("providers", provs.join(","));
+    fd.append("methods", methods.join(","));
+    fd.append("gold_file", $("#goldSelect").value);
+
+    const resp = await fetch("/api/compare", { method: "POST", body: fd });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+    clearInterval(timer);
+    bar.style.display = "none";
+    state.data = data;
+    state.sel = data.mode === "check_compare" ? (data.items[0]?.req_id || null) : (data.clusters[0]?.cluster_id || null);
+    state.filter = "all";
+    $$(".chip").forEach(c => c.classList.toggle("on", c.dataset.f === "all"));
+    renderAll();
+    $("#cmpResults").style.display = "block";
+  } catch (e) {
+    clearInterval(timer);
+    bar.style.display = "none";
+    showErr(e.message || String(e));
+  } finally {
+    state.busy = false;
+    syncUI();
+  }
+};
+
+function vBadge(v) {
+  const c = v === "满足" ? "b-pass" : v === "不满足" ? "b-fail" : "b-unk";
+  return `<span class="badge ${c}">${esc(v)}</span>`;
+}
+
+function renderAll() {
+  const d = state.data;
+  if (!d) return;
+  if (d.mode === "extract_compare") renderExtractCompare(d);
+  else renderCheckCompare(d);
+}
+
+/* ---------- 渲染模式 A：多模型抽取对比 ---------- */
+function renderExtractCompare(d) {
+  const hasGold = d.gold_count > 0;
+  $("#summaryTitle").innerHTML = `<span>② 条款抽取模型横评总表</span><span class="subhint">招标文件：${esc(d.tender_name)}（${d.tender_pages} 页）${hasGold ? ` · 对齐真值：${esc(d.gold_file)}（${d.gold_count} 条）` : ""}</span>`;
+  $("#chipDiff").textContent = `⚡ 仅看非全票共识项`;
+
+  $("#summaryTable").innerHTML = `
+    <thead><tr>
+      <th>模型后端</th><th>实际模型</th><th>抽取总数</th><th>否决项数</th>
+      ${hasGold ? "<th>命中</th><th>分号截断</th><th>漏报</th><th>误报</th><th>精确率 P</th><th>召回率 R</th><th>F1</th>" : ""}
+      <th>耗时</th><th>Tokens</th><th>估算成本</th>
+    </tr></thead>
+    <tbody>${d.runs.map(r => r.ok ? `
+      <tr>
+        <td><b>${esc(r.provider)}</b></td><td><code>${esc(r.model)}</code></td>
+        <td><b>${r.count}</b></td><td>${r.dq_count}</td>
+        ${hasGold ? `<td>${r.score.hit}</td><td>${r.score.truncated}</td><td>${r.score.miss}</td><td>${r.score.extra}</td>
+          <td>${(r.score.precision * 100).toFixed(1)}%</td><td>${(r.score.recall * 100).toFixed(1)}%</td><td><b>${r.score.f1.toFixed(3)}</b></td>` : ""}
+        <td>${r.seconds}s</td><td>${r.tokens.toLocaleString()}</td><td>¥${r.cost_cny}</td>
+      </tr>` : `<tr><td><b>${esc(r.provider)}</b></td><td colspan="${hasGold ? 13 : 6}" style="color:var(--fail)">调用失败：${esc(r.error)}</td></tr>`
+    ).join("")}</tbody>`;
+
+  const okRuns = d.runs.filter(r => r.ok);
+  const q = state.q.trim();
+  const rows = d.clusters.filter(c => {
+    if (state.filter === "diff" && c.hit_count === okRuns.length) return false;
+    if (state.filter === "dq" && !c.is_disqualifying) return false;
+    if (q && !(c.text + c.category).includes(q)) return false;
+    return true;
+  });
+
+  $("#matrixTable").innerHTML = `
+    <thead><tr>
+      <th style="width:120px">类别</th><th>聚类条款内容</th>
+      ${okRuns.map(r => `<th style="width:92px">${esc(r.provider)}</th>`).join("")}
+    </tr></thead>
+    <tbody>${rows.map(c => `
+      <tr class="row ${state.sel === c.cluster_id ? "sel" : ""} ${c.hit_count < okRuns.length ? "diff" : ""}" data-id="${c.cluster_id}">
+        <td style="font-size:12px;color:var(--muted)">${esc(c.category)}${c.is_disqualifying ? '<br><span class="dq">否决项</span>' : ""}</td>
+        <td>${esc(c.text)}<div style="font-size:12px;color:var(--muted);margin-top:3px">第 ${c.source_page} 页 · ${c.hit_count}/${okRuns.length} 模型抽到</div></td>
+        ${okRuns.map(r => `<td>${c.hits[r.run_id] ? '<span class="badge b-hit">✓ 抽到</span>' : '<span class="badge b-miss">— 未抽</span>'}</td>`).join("")}
+      </tr>`).join("") || `<tr><td colspan="${2 + okRuns.length}" style="text-align:center;color:var(--muted);padding:28px">无匹配条目</td></tr>`}</tbody>`;
+
+  $$("#matrixTable tr.row").forEach(tr => tr.onclick = () => { state.sel = tr.dataset.id; renderAll(); });
+  const cur = d.clusters.find(x => x.cluster_id === state.sel);
+  if (!cur) return;
+  const pTxt = esc(d.pages[`T-${cur.source_page}`] || "");
+  $("#detailPanel").innerHTML = `
+    <div style="margin-bottom:10px"><b>${esc(cur.category)}</b> <span style="color:var(--muted);font-size:12px">（第 ${cur.source_page} 页）</span></div>
+    ${okRuns.map(r => `<div style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid var(--line)">
+      <div style="font-size:12px;font-weight:600;margin-bottom:4px">${esc(r.provider)} (${esc(r.model)})：${cur.hits[r.run_id] ? '<span style="color:var(--pass)">✓ 命中</span>' : '<span style="color:var(--muted)">未抽出</span>'}</div>
+      <div style="font-size:12.5px;color:#334155">${cur.hits[r.run_id] ? esc(cur.hits[r.run_id]) : "—"}</div>
+    </div>`).join("")}
+    <div style="font-size:12px;color:var(--muted);margin-top:8px">招标文件第 ${cur.source_page} 页原文：</div>
+    <div class="page">${pTxt}</div>`;
+}
+
+/* ---------- 渲染模式 B：多方案 × 多模型核验对比 ---------- */
+function renderCheckCompare(d) {
+  $("#summaryTitle").innerHTML = `<span>② 核验方案 × 模型 横评总表</span><span class="subhint">公共考题来源：${esc(d.req_source)} · 结论分歧项：<b>${d.disagree_count}</b> 条</span>`;
+  $("#chipDiff").textContent = `⚡ 仅看分歧项 (${d.disagree_count})`;
+
+  $("#summaryTable").innerHTML = `
+    <thead><tr>
+      <th>方案 × 模型</th><th>实际模型</th><th>判「不满足」</th><th>其中否决项不满足</th><th>判「无法判断」</th><th>判「满足」</th><th>耗时</th><th>Tokens</th><th>估算成本</th>
+    </tr></thead>
+    <tbody>${d.runs.map(r => r.ok ? `
+      <tr>
+        <td><b>${esc(r.run_id)}</b></td><td><code>${esc(r.model)}</code></td>
+        <td style="color:var(--fail);font-weight:700">${r.fail_n}</td>
+        <td><span class="badge b-fail">${r.dq_fail_n} 项废标风险</span></td>
+        <td style="color:var(--unk);font-weight:600">${r.unknown_n}</td>
+        <td style="color:var(--pass);font-weight:600">${r.pass_n}</td>
+        <td>${r.seconds}s</td><td>${r.tokens.toLocaleString()}</td><td>¥${r.cost_cny}</td>
+      </tr>` : `<tr><td><b>${esc(r.run_id)}</b></td><td colspan="8" style="color:var(--fail)">调用失败：${esc(r.error)}</td></tr>`
+    ).join("")}</tbody>`;
+
+  const okRuns = d.runs.filter(r => r.ok);
+  const q = state.q.trim();
+  const rows = d.items.filter(it => {
+    if (state.filter === "diff" && !it.disagree) return false;
+    if (state.filter === "dq" && !it.is_disqualifying) return false;
+    if (q && !(it.text + it.category).includes(q)) return false;
+    return true;
+  });
+
+  $("#matrixTable").innerHTML = `
+    <thead><tr>
+      <th style="width:125px">类别</th><th>招标要求</th>
+      ${okRuns.map(r => `<th style="width:120px">${esc(r.run_id)}</th>`).join("")}
+    </tr></thead>
+    <tbody>${rows.map(it => `
+      <tr class="row ${state.sel === it.req_id ? "sel" : ""} ${it.disagree ? "diff" : ""}" data-id="${it.req_id}">
+        <td style="font-size:12px;color:var(--muted)">${esc(it.category)}${it.is_disqualifying ? '<br><span class="dq">否决项</span>' : ""}</td>
+        <td>${it.disagree ? '<span class="badge b-unk" style="margin-right:4px">⚡ 分歧</span>' : ""}${esc(it.text)}<div style="font-size:12px;color:var(--muted);margin-top:3px">招标文件 第 ${it.source_page} 页</div></td>
+        ${okRuns.map(r => {
+          const c = it.cells[r.run_id];
+          return `<td>${c ? vBadge(c.verdict) : "—"}</td>`;
+        }).join("")}
+      </tr>`).join("") || `<tr><td colspan="${2 + okRuns.length}" style="text-align:center;color:var(--muted);padding:28px">无匹配条目</td></tr>`}</tbody>`;
+
+  $$("#matrixTable tr.row").forEach(tr => tr.onclick = () => { state.sel = tr.dataset.id; renderAll(); });
+  const cur = d.items.find(x => x.req_id === state.sel);
+  if (!cur) return;
+
+  $("#detailPanel").innerHTML = `
+    <div style="margin-bottom:10px"><b>${esc(cur.req_id)} · ${esc(cur.category)}</b>${cur.is_disqualifying ? '<span class="dq">否决项</span>' : ""}</div>
+    <div style="font-size:13px;margin-bottom:12px;color:#334155">${esc(cur.text)}</div>
+    ${okRuns.map(r => {
+      const c = cur.cells[r.run_id];
+      if (!c) return "";
+      const evs = (c.evidence || []).map(e => `<div class="page"><div style="font-size:11px;color:var(--muted);font-family:sans-serif">投标文件 第 ${e.page_no} 页摘录</div><mark>${esc(e.quote)}</mark></div>`).join("");
+      return `<div style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid var(--line)">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+          <b style="font-size:12.5px">${esc(r.run_id)}</b>${vBadge(c.verdict)}
+        </div>
+        <div style="font-size:12.5px;line-height:1.55">${esc(c.reason)}</div>
+        ${evs}
+      </div>`;
+    }).join("")}`;
+}
+
+$$(".chip").forEach(c => c.onclick = () => {
+  $$(".chip").forEach(x => x.classList.remove("on"));
+  c.classList.add("on");
+  state.filter = c.dataset.f;
+  renderAll();
+});
+$("#search").oninput = e => { state.q = e.target.value; renderAll(); };
+$("#btnExport").onclick = () => {
+  if (!state.data) return;
+  const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: "application/json" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `bidcheck-compare-${Date.now()}.json` });
+  a.click();
+};
+</script>
+</body>
+</html>

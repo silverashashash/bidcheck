@@ -14,7 +14,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
          background: var(--bg); color: var(--text); font-size: 14px; }
-  header { background: #0f172a; color: #fff; padding: 12px 28px; display: flex; align-items: center; gap: 16px; }
+  header { background: #0f172a; color: #fff; padding: 12px 28px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
   header .logo { font-weight: 700; font-size: 18px; letter-spacing: .5px; }
   header .logo span { color: #60a5fa; }
   header .sub { color: #94a3b8; font-size: 13px; }
@@ -23,13 +23,15 @@
   .nav a:hover { color: #fff; }
   .nav a.active { background: #2563eb; color: #fff; font-weight: 600; }
   header .tag { margin-left: auto; font-size: 12px; background: #1e293b; color: #fbbf24; padding: 4px 10px; border-radius: 999px; }
+  header .tag.online { background: #064e3b; color: #6ee7b7; }
   main { max-width: 1240px; margin: 0 auto; padding: 24px 28px 60px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
-  h2 { font-size: 15px; margin: 0 0 14px; }
+  h2 { font-size: 15px; margin: 0 0 14px; display: flex; align-items: center; justify-content: space-between; }
+  h2 .subhint { font-weight: 400; font-size: 12px; color: var(--muted); }
 
   /* 上传区 */
   .upload-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .drop { border: 2px dashed #cbd5e1; border-radius: 10px; padding: 22px; text-align: center; cursor: pointer;
+  .drop { position: relative; border: 2px dashed #cbd5e1; border-radius: 10px; padding: 22px; text-align: center; cursor: pointer;
           transition: .15s; background: #fafbfd; }
   .drop:hover, .drop.drag { border-color: var(--brand); background: var(--brand-weak); }
   .drop.done { border-style: solid; border-color: var(--pass); background: var(--pass-bg); }
@@ -37,22 +39,32 @@
   .drop .title { font-weight: 600; margin: 6px 0 2px; }
   .drop .hint { color: var(--muted); font-size: 12px; }
   .drop .fname { margin-top: 8px; font-size: 13px; color: var(--pass); font-weight: 600; word-break: break-all; }
-  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 16px; }
+  .drop .clear-btn { display: none; position: absolute; top: 8px; right: 10px; border: 1px solid #bbf7d0; background: #fff;
+                     color: var(--muted); border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
+  .drop.done .clear-btn { display: inline-block; }
+  .drop .clear-btn:hover { color: var(--fail); border-color: #fecaca; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
   .controls label { color: var(--muted); font-size: 13px; }
   select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 13px; }
-  .btn { padding: 9px 18px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 13px; }
-  .btn:hover { background: #f3f4f6; }
+  .btn { padding: 9px 16px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 13px; transition: .15s; }
+  .btn:hover:not(:disabled) { background: #f3f4f6; }
+  .btn.secondary { border-color: #bfdbfe; background: var(--brand-weak); color: var(--brand); font-weight: 600; }
+  .btn.secondary:hover:not(:disabled) { background: #dbeafe; }
   .btn.primary { background: var(--brand); color: #fff; border-color: var(--brand); font-weight: 600; }
-  .btn.primary:hover { background: #1d4ed8; }
-  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.primary:hover:not(:disabled) { background: #1d4ed8; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
   .spacer { flex: 1; }
 
-  /* 进度 */
+  /* 进度与错误提示 */
   .progress { display: none; margin-top: 18px; }
   .steps { display: flex; gap: 8px; }
   .step { flex: 1; padding: 10px; border-radius: 8px; background: #f3f4f6; color: var(--muted); font-size: 12px; text-align: center; }
   .step.active { background: var(--brand-weak); color: var(--brand); font-weight: 600; }
   .step.ok { background: var(--pass-bg); color: var(--pass); }
+  .progress-note { margin-top: 8px; font-size: 12px; color: var(--muted); text-align: center; }
+  .err-box { display: none; margin-top: 14px; background: var(--fail-bg); border: 1px solid #fecaca; color: #991b1b;
+             padding: 10px 14px; border-radius: 8px; font-size: 13px; }
 
   /* 结果 */
   #results { display: none; margin-top: 20px; }
@@ -61,15 +73,16 @@
   .stat .num { font-size: 24px; font-weight: 700; }
   .stat .lbl { color: var(--muted); font-size: 12px; margin-top: 2px; }
   .stat.fail .num { color: var(--fail); } .stat.pass .num { color: var(--pass); } .stat.unk .num { color: var(--unk); }
-  .alert { background: var(--fail-bg); border: 1px solid #fecaca; color: #991b1b; padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; }
+  .alert { background: var(--fail-bg); border: 1px solid #fecaca; color: #991b1b; padding: 12px 16px; border-radius: 10px; margin-bottom: 12px; }
   .alert.ok { background: var(--pass-bg); border-color: #bbf7d0; color: #166534; }
+  .alert.info { background: var(--brand-weak); border-color: #bfdbfe; color: #1e40af; }
 
   .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
   .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 12px; }
   .chip.on { background: #0f172a; color: #fff; border-color: #0f172a; }
   .search { padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; width: 220px; font-size: 13px; }
 
-  .layout { display: grid; grid-template-columns: 1fr 420px; gap: 16px; align-items: start; }
+  .layout { display: grid; grid-template-columns: 1fr 430px; gap: 16px; align-items: start; }
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 500; padding: 10px 12px; border-bottom: 1px solid var(--line); background: #fafafa; }
   td { padding: 12px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
@@ -80,10 +93,14 @@
   .b-pass { background: var(--pass-bg); color: var(--pass); }
   .b-fail { background: var(--fail-bg); color: var(--fail); }
   .b-unk { background: var(--unk-bg); color: var(--unk); }
-  .dq { display: inline-block; margin-left: 4px; font-size: 11px; color: #fff; background: var(--fail); padding: 1px 6px; border-radius: 4px; }
+  .b-ext { background: var(--brand-weak); color: var(--brand); }
+  .b-rej { background: #f3f4f6; color: #9ca3af; }
+  tr.row.rejected td { opacity: .52; }
+  tr.row.rejected .clause { text-decoration: line-through; }
+  .dq { display: inline-block; margin-top: 4px; font-size: 11px; color: #fff; background: var(--fail); padding: 1px 6px; border-radius: 4px; }
   .cat { font-size: 12px; color: var(--muted); }
   .clause { line-height: 1.5; }
-  .method { font-size: 11px; color: var(--muted); background: #f3f4f6; padding: 2px 6px; border-radius: 4px; }
+  .method { font-size: 11px; color: var(--muted); background: #f3f4f6; padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
 
   /* 详情面板 */
   .detail { position: sticky; top: 16px; }
@@ -92,8 +109,8 @@
   .kv .k { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   .kv .v { line-height: 1.6; }
   .page { border: 1px solid var(--line); border-radius: 8px; background: #fffef8; padding: 14px; font-family: "Songti SC", "SimSun", serif;
-          line-height: 1.9; font-size: 13px; max-height: 300px; overflow: auto; }
-  .page .pno { font-family: sans-serif; font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+          line-height: 1.85; font-size: 13px; max-height: 300px; overflow: auto; white-space: pre-wrap; }
+  .page .pno { font-family: sans-serif; font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; white-space: normal; }
   mark { background: #fde68a; padding: 1px 2px; border-radius: 2px; }
   mark.fail { background: #fecaca; }
   .ev-list { display: flex; flex-direction: column; gap: 10px; }
@@ -106,98 +123,106 @@
   <div class="logo">bid<span>check</span></div>
   <nav class="nav">
     <a href="./index.html" class="active">核验演示</a>
+    <a href="./compare.html">横向对比</a>
+    <a href="./categories.html">核验分类表</a>
     <a href="./progress.html">项目进度表</a>
   </nav>
   <div class="sub">招投标文件 AI 合规核验 · LLM + 规则混合 · 原文页码可追溯</div>
-  <div class="tag" id="modeTag">演示模式 · 示例数据</div>
+  <div class="tag" id="modeTag">检测服务连接中…</div>
 </header>
 
 <main>
   <!-- 上传 -->
   <section class="card">
-    <h2>① 上传文件</h2>
+    <h2>
+      <span>① 上传招投标文件</span>
+      <span class="subhint">支持单传「招标文件」抽取条款，或同时上传两份文件做完整合规核验</span>
+    </h2>
     <div class="upload-grid">
       <div class="drop" id="dropTender" data-key="tender">
+        <button type="button" class="clear-btn" title="移除文件">× 移除</button>
         <div class="icon">📄</div>
-        <div class="title">招标文件</div>
-        <div class="hint">PDF / Word，拖拽或点击选择</div>
+        <div class="title">招标文件（必选）</div>
+        <div class="hint">支持 .pdf / .docx，拖拽到此处或点击选择</div>
         <div class="fname"></div>
-        <input type="file" accept=".pdf,.doc,.docx" hidden />
+        <input type="file" accept=".pdf,.docx" hidden />
       </div>
       <div class="drop" id="dropBid" data-key="bid">
+        <button type="button" class="clear-btn" title="移除文件">× 移除</button>
         <div class="icon">📑</div>
-        <div class="title">投标文件</div>
-        <div class="hint">PDF / Word，拖拽或点击选择</div>
+        <div class="title">投标文件（核验时必选）</div>
+        <div class="hint">支持 .pdf / .docx，拖拽到此处或点击选择</div>
         <div class="fname"></div>
-        <input type="file" accept=".pdf,.doc,.docx" hidden />
+        <input type="file" accept=".pdf,.docx" hidden />
       </div>
     </div>
     <div class="controls">
       <label>核验方案</label>
       <select id="method">
-        <option value="rag">RAG 检索 + 规则</option>
-        <option value="long-context">长上下文（基线）</option>
-        <option value="agent">Agent 工具调用</option>
+        <option value="long-context">长上下文（long-context 基线）</option>
+        <option value="rag">RAG 检索 + 规则（W4 排期）</option>
+        <option value="agent">Agent 工具调用（W4 排期）</option>
       </select>
-      <label>模型</label>
+      <label>模型后端</label>
       <select id="model">
         <option value="deepseek">DeepSeek</option>
         <option value="zhipu">智谱 GLM</option>
         <option value="ollama">本地 Qwen（Ollama）</option>
       </select>
       <div class="spacer"></div>
-      <button class="btn" id="btnSample">加载示例文件</button>
-      <button class="btn primary" id="btnRun" disabled>开始核验</button>
+      <button class="btn" id="btnSample">加载示例数据</button>
+      <button class="btn secondary" id="btnExtract" disabled>仅抽取招标条款</button>
+      <button class="btn primary" id="btnRun" disabled>开始合规核验</button>
     </div>
+
+    <div class="err-box" id="errBox"></div>
+
     <div class="progress" id="progress">
-      <div class="steps">
-        <div class="step">解析文档</div>
-        <div class="step">抽取废标条款</div>
-        <div class="step">检索投标证据</div>
-        <div class="step">规则 + LLM 判断</div>
-        <div class="step">生成报告</div>
+      <div class="steps" id="stepBar">
+        <div class="step">上传并解析文档</div>
+        <div class="step">抽取 18+1 类核验要求</div>
+        <div class="step">逐条比对投标文件证据</div>
+        <div class="step">生成可追溯报告</div>
       </div>
+      <div class="progress-note" id="progressNote">准备就绪</div>
     </div>
   </section>
 
   <!-- 结果 -->
   <section id="results">
     <div class="stats" id="stats"></div>
+    <div id="noticeBar"></div>
     <div id="alert"></div>
     <div class="layout">
       <div class="card" style="padding:0; overflow:hidden">
-        <div class="toolbar" style="padding:14px 14px 0">
+        <div class="toolbar" style="padding:14px 14px 0" id="toolbar">
           <span class="chip on" data-f="all">全部</span>
-          <span class="chip" data-f="不满足">不满足</span>
-          <span class="chip" data-f="无法判断">无法判断</span>
-          <span class="chip" data-f="满足">满足</span>
-          <span class="chip" data-f="dq">仅废标项</span>
+          <span class="chip check-only" data-f="不满足">不满足</span>
+          <span class="chip check-only" data-f="无法判断">无法判断</span>
+          <span class="chip check-only" data-f="满足">满足</span>
+          <span class="chip" data-f="dq">仅否决项</span>
           <div class="spacer"></div>
           <input class="search" id="search" placeholder="搜索条款 / 类别…" />
+          <button class="btn ext-only" id="btnAddReq" style="display:none">+ 补录漏抽</button>
+          <button class="btn primary ext-only" id="btnSaveGold" style="display:none">💾 存为真值库</button>
           <button class="btn" id="btnExport">导出 JSON</button>
         </div>
         <table>
-          <thead><tr><th style="width:90px">结论</th><th style="width:110px">类别</th><th>招标要求</th><th style="width:80px">方式</th></tr></thead>
+          <thead><tr><th style="width:92px">状态</th><th style="width:130px">核验类别</th><th>招标要求原文</th><th style="width:86px">方式</th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
       </div>
-      <div class="card detail" id="detail"><div class="empty">点击任一条款，查看判断理由与原文证据</div></div>
+      <div class="card detail" id="detail"><div class="empty">点击左侧任一条款，查看判断依据与带页码原文</div></div>
     </div>
   </section>
 
-  <footer>bidcheck 原型 · 当前为前端演示，数据为示例；接入后端后通过 <code>POST /api/check</code> 获取真实结果</footer>
+  <footer>本地启动命令：<code>uv run python -m bidcheck.server</code>（访问 <code>http://127.0.0.1:8766</code> 即可上传真实 PDF / DOCX）</footer>
 </main>
 
 <script>
-/* =========================================================
- * 数据层：结构与 src/bidcheck/schema.py 保持一致
- *   Requirement: req_id, category, text, is_disqualifying, source_page
- *   CheckResult: req_id, verdict, reason, evidence[{doc_id,page_no,quote}], method
- * 以后接后端：把 runCheck() 里的 MOCK 换成 fetch('/api/check', {method:'POST', body: formData})
- * ========================================================= */
 const MOCK = {
-  meta: { tender_name: "示例：XX市政道路照明改造工程施工招标文件.pdf", bid_name: "示例：XX电气工程有限公司投标文件.pdf",
-          tender_pages: 86, bid_pages: 142, tokens: 48210, cost_cny: 0.11, seconds: 37.4 },
+  meta: { mode: "check", tender_name: "示例：XX市政道路照明改造工程施工招标文件.pdf", bid_name: "示例：XX电气工程有限公司投标文件.pdf",
+          tender_pages: 86, bid_pages: 142, tokens: 48210, cost_cny: 0.11, seconds: 37.4, model: "DeepSeek (示例)", notice: "" },
   pages: {
     "T-12": "第二章 投标人须知前附表 … 3.3.1 投标有效期：自投标截止之日起 90 日历天。投标有效期不足的，其投标将被否决。…",
     "T-15": "… 3.4.1 投标保证金金额：人民币 20,000 元。投标保证金应在投标截止时间前到达招标人指定账户。…",
@@ -226,14 +251,14 @@ const MOCK = {
   requirements: [
     { req_id: "R01", category: "投标有效期", text: "投标有效期自投标截止之日起 90 日历天，不足的投标将被否决", is_disqualifying: true, source_page: 12 },
     { req_id: "R02", category: "报价限价", text: "投标报价不得超过最高投标限价 3,860,000.00 元", is_disqualifying: true, source_page: 21 },
-    { req_id: "R03", category: "★号条款", text: "★ 灯具防护等级不低于 IP66", is_disqualifying: true, source_page: 42 },
-    { req_id: "R04", category: "★号条款", text: "★ LED 光源光效 ≥ 130 lm/W，Ra ≥ 70，并提供检测报告", is_disqualifying: true, source_page: 41 },
-    { req_id: "R05", category: "资格条件", text: "电力工程施工总承包三级及以上资质，有效安全生产许可证", is_disqualifying: true, source_page: 18 },
-    { req_id: "R06", category: "项目经理", text: "机电工程二级及以上注册建造师，有效安全考核 B 证", is_disqualifying: true, source_page: 19 },
-    { req_id: "R07", category: "签章", text: "法定代表人或委托代理人签字并加盖公章；委托代理人签字须附授权委托书", is_disqualifying: true, source_page: 50 },
+    { req_id: "R03", category: "★号实质性技术条款", text: "★ 灯具防护等级不低于 IP66", is_disqualifying: true, source_page: 42 },
+    { req_id: "R04", category: "★号实质性技术条款", text: "★ LED 光源光效 ≥ 130 lm/W，Ra ≥ 70，并提供检测报告", is_disqualifying: true, source_page: 41 },
+    { req_id: "R05", category: "资质与许可证书", text: "电力工程施工总承包三级及以上资质，有效安全生产许可证", is_disqualifying: true, source_page: 18 },
+    { req_id: "R06", category: "项目经理与关键人员", text: "机电工程二级及以上注册建造师，有效安全考核 B 证", is_disqualifying: true, source_page: 19 },
+    { req_id: "R07", category: "签章与授权委托", text: "法定代表人或委托代理人签字并加盖公章；委托代理人签字须附授权委托书", is_disqualifying: true, source_page: 50 },
     { req_id: "R08", category: "投标保证金", text: "投标保证金 20,000 元，截止前到达指定账户", is_disqualifying: true, source_page: 15 },
-    { req_id: "R09", category: "工期", text: "承诺工期不得超过计划工期 120 日历天", is_disqualifying: false, source_page: 22 },
-    { req_id: "R10", category: "缺陷责任期", text: "缺陷责任期 24 个月", is_disqualifying: false, source_page: 23 },
+    { req_id: "R09", category: "工期与交货期", text: "承诺工期不得超过计划工期 120 日历天", is_disqualifying: false, source_page: 22 },
+    { req_id: "R10", category: "质保与缺陷责任期", text: "缺陷责任期 24 个月", is_disqualifying: false, source_page: 23 },
     { req_id: "R11", category: "财务要求", text: "提供近三年（2023—2025）经审计的财务报告", is_disqualifying: false, source_page: 52 },
     { req_id: "R12", category: "类似业绩", text: "近三年至少 2 项类似业绩，附中标通知书及合同协议书", is_disqualifying: false, source_page: 53 }
   ],
@@ -266,145 +291,444 @@ const MOCK = {
 };
 
 /* ---------- 状态 ---------- */
-const state = { files: { tender: null, bid: null }, data: null, filter: "all", q: "", sel: null };
+const state = {
+  online: false,
+  useSample: false,
+  rawFiles: { tender: null, bid: null },
+  labels: { tender: "", bid: "" },
+  data: null,
+  filter: "all",
+  q: "",
+  sel: null,
+  busy: false
+};
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtSize = b => b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`;
 
-/* ---------- 上传 ---------- */
+function showError(msg) {
+  const box = $("#errBox");
+  if (!msg) { box.style.display = "none"; box.textContent = ""; return; }
+  box.textContent = "⚠️ " + msg;
+  box.style.display = "block";
+}
+
+function syncButtons() {
+  const hasTender = Boolean(state.rawFiles.tender || (state.useSample && state.labels.tender));
+  const hasBid = Boolean(state.rawFiles.bid || (state.useSample && state.labels.bid));
+  $("#btnExtract").disabled = state.busy || !hasTender;
+  $("#btnRun").disabled = state.busy || !(hasTender && hasBid);
+  $("#btnSample").disabled = state.busy;
+}
+
+/* ---------- 探测后端在线状态 ---------- */
+(async function checkHealth() {
+  try {
+    const resp = await fetch("/api/health", { cache: "no-store" });
+    if (!resp.ok) throw new Error("offline");
+    const info = await resp.json();
+    state.online = Boolean(info.ok);
+    if (info.default_provider && $(`#model option[value="${info.default_provider}"]`)) {
+      $("#model").value = info.default_provider;
+    }
+    $("#modeTag").textContent = "🟢 在线模式 · 支持真实 PDF/DOCX 上传";
+    $("#modeTag").classList.add("online");
+  } catch {
+    state.online = false;
+    $("#modeTag").textContent = "🟡 静态演示模式（运行 bidcheck.server 开启真实上传）";
+  }
+})();
+
+/* ---------- 文件拖拽与点击选择 ---------- */
 $$(".drop").forEach(d => {
+  const key = d.dataset.key;
   const input = $("input", d);
-  d.onclick = () => input.click();
-  input.onchange = () => input.files[0] && setFile(d, input.files[0].name);
+  const clearBtn = $(".clear-btn", d);
+
+  d.onclick = e => {
+    if (e.target === clearBtn) return;
+    if (!state.busy) input.click();
+  };
+  clearBtn.onclick = e => {
+    e.stopPropagation();
+    if (state.busy) return;
+    input.value = "";
+    clearSlot(key);
+  };
+  input.onchange = () => input.files[0] && acceptRealFile(key, input.files[0]);
   d.ondragover = e => { e.preventDefault(); d.classList.add("drag"); };
   d.ondragleave = () => d.classList.remove("drag");
-  d.ondrop = e => { e.preventDefault(); d.classList.remove("drag"); e.dataTransfer.files[0] && setFile(d, e.dataTransfer.files[0].name); };
+  d.ondrop = e => {
+    e.preventDefault();
+    d.classList.remove("drag");
+    if (!state.busy && e.dataTransfer.files[0]) acceptRealFile(key, e.dataTransfer.files[0]);
+  };
 });
-function setFile(d, name) {
-  state.files[d.dataset.key] = name;
-  d.classList.add("done");
-  $(".fname", d).textContent = "✓ " + name;
-  $("#btnRun").disabled = !(state.files.tender && state.files.bid);
+
+function acceptRealFile(key, file) {
+  showError("");
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".doc")) {
+    showError(`暂不支持旧版二进制 .doc 文件（${file.name}），请先在 Word/WPS 中另存为 .docx 或 .pdf。`);
+    return;
+  }
+  if (!lower.endsWith(".pdf") && !lower.endsWith(".docx")) {
+    showError(`不支持的文件格式（${file.name}），仅支持上传 .pdf 或 .docx。`);
+    return;
+  }
+  if (state.useSample) {
+    state.useSample = false;
+    const other = key === "tender" ? "bid" : "tender";
+    if (!state.rawFiles[other]) clearSlot(other);
+  }
+  state.rawFiles[key] = file;
+  state.labels[key] = `${file.name} (${fmtSize(file.size)})`;
+  const card = $(`#drop${key === "tender" ? "Tender" : "Bid"}`);
+  card.classList.add("done");
+  $(".fname", card).textContent = "✓ " + state.labels[key];
+  syncButtons();
 }
+
+function clearSlot(key) {
+  state.rawFiles[key] = null;
+  state.labels[key] = "";
+  const card = $(`#drop${key === "tender" ? "Tender" : "Bid"}`);
+  card.classList.remove("done");
+  $(".fname", card).textContent = "";
+  syncButtons();
+}
+
 $("#btnSample").onclick = () => {
-  setFile($("#dropTender"), MOCK.meta.tender_name);
-  setFile($("#dropBid"), MOCK.meta.bid_name);
+  showError("");
+  state.useSample = true;
+  state.rawFiles = { tender: null, bid: null };
+  state.labels = { tender: MOCK.meta.tender_name, bid: MOCK.meta.bid_name };
+  $("#dropTender").classList.add("done");
+  $("#dropTender .fname").textContent = "✓ " + MOCK.meta.tender_name;
+  $("#dropBid").classList.add("done");
+  $("#dropBid .fname").textContent = "✓ " + MOCK.meta.bid_name;
+  syncButtons();
 };
 
-/* ---------- 运行核验 ---------- */
-$("#btnRun").onclick = runCheck;
-async function runCheck() {
-  $("#btnRun").disabled = true;
+/* ---------- 运行「仅抽取条款」或「完整合规核验」 ---------- */
+$("#btnExtract").onclick = () => executeWorkflow("extract");
+$("#btnRun").onclick = () => executeWorkflow("check");
+
+async function executeWorkflow(mode) {
+  showError("");
+  if (!state.useSample && !state.online) {
+    showError("当前未检测到本地后端服务。请在终端运行：uv run python -m bidcheck.server ，再打开 http://127.0.0.1:8766 上传真实文件；或点击「加载示例数据」体验演示。");
+    return;
+  }
+
+  state.busy = true;
+  syncButtons();
   $("#results").style.display = "none";
   $("#progress").style.display = "block";
-  const steps = $$(".step");
-  steps.forEach(s => s.className = "step");
-  for (let i = 0; i < steps.length; i++) {
-    steps[i].classList.add("active");
-    await new Promise(r => setTimeout(r, 450));
-    steps[i].className = "step ok";
+  const steps = $$("#stepBar .step");
+  steps.forEach((s, idx) => {
+    s.className = "step";
+    s.style.display = (mode === "extract" && idx === 2) ? "none" : "block";
+  });
+
+  if (state.useSample) {
+    const visibleSteps = steps.filter(s => s.style.display !== "none");
+    for (const s of visibleSteps) {
+      s.classList.add("active");
+      $("#progressNote").textContent = "正在加载内置演示数据…";
+      await new Promise(r => setTimeout(r, 280));
+      s.className = "step ok";
+    }
+    const copy = structuredClone(MOCK);
+    if (mode === "extract") {
+      copy.meta.mode = "extract_only";
+      copy.results = [];
+    } else {
+      const m = $("#method").value;
+      copy.results.forEach(r => { if (r.method !== "rule") r.method = m; });
+    }
+    copy.meta.model = $("#model").selectedOptions[0].text + "（示例）";
+    finishRun(copy);
+    return;
   }
-  // TODO 接后端：const data = await (await fetch('/api/check', {method:'POST', body: formData})).json();
-  const method = $("#method").value;
-  state.data = structuredClone(MOCK);
-  // 数字/日期/金额类始终走规则引擎；语义类按所选方案标注
-  state.data.results.forEach(r => { if (r.method !== "rule") r.method = method; });
-  state.data.meta.model = $("#model").selectedOptions[0].text;
-  state.sel = null;
+
+  // 真实上传调用后端
+  const tStart = performance.now();
+  steps[0].classList.add("active");
+  const timer = setInterval(() => {
+    const sec = ((performance.now() - tStart) / 1000).toFixed(1);
+    if (sec > 2.0 && steps[0].classList.contains("active")) {
+      steps[0].className = "step ok";
+      steps[1].classList.add("active");
+    }
+    if (mode === "check" && sec > 14.0 && steps[1].classList.contains("active")) {
+      steps[1].className = "step ok";
+      steps[2].classList.add("active");
+    }
+    $("#progressNote").textContent = `正在调用 ${$("#model").selectedOptions[0].text} 处理文档，已耗时 ${sec}s（长标书约需 20–60s，请勿关闭页面）…`;
+  }, 200);
+
+  try {
+    const fd = new FormData();
+    fd.append("tender", state.rawFiles.tender);
+    if (mode === "check") {
+      fd.append("bid", state.rawFiles.bid);
+      // 若刚对同一份招标文件跑过「仅抽取条款」，直接复用你筛选确认后的条款去审投标文件，免重复抽取！
+      if (state.data?.meta?.mode === "extract_only" && state.data.meta.tender_name === state.rawFiles.tender.name) {
+        fd.append("preset_requirements", JSON.stringify(state.data.requirements));
+      }
+    }
+    fd.append("provider", $("#model").value);
+    fd.append("method", $("#method").value);
+
+    const endpoint = mode === "extract" ? "/api/extract" : "/api/check";
+    const resp = await fetch(endpoint, { method: "POST", body: fd });
+    const payload = await resp.json();
+    if (!resp.ok) throw new Error(payload.error || `HTTP ${resp.status}`);
+
+    clearInterval(timer);
+    steps.forEach(s => { if (s.style.display !== "none") s.className = "step ok"; });
+    $("#progressNote").textContent = `处理完成，共耗时 ${payload.meta.seconds}s`;
+    finishRun(payload);
+  } catch (err) {
+    clearInterval(timer);
+    $("#progress").style.display = "none";
+    showError(err.message || String(err));
+    state.busy = false;
+    syncButtons();
+  }
+}
+
+function finishRun(payload) {
+  (payload.requirements || []).forEach(q => { if (q.adopted === undefined) q.adopted = true; });
+  state.data = payload;
+  state.sel = payload.requirements[0]?.req_id || null;
+  state.filter = "all";
+  $$(".chip").forEach(x => x.classList.toggle("on", x.dataset.f === "all"));
   render();
   $("#results").style.display = "block";
-  $("#btnRun").disabled = false;
+  state.busy = false;
+  syncButtons();
   $("#results").scrollIntoView({ behavior: "smooth" });
 }
 
 /* ---------- 渲染 ---------- */
+const METHOD_LABEL = { rule: "规则", llm: "LLM", rag: "RAG", agent: "Agent", "long-context": "长上下文", "人工": "人工", extract: "抽取" };
+
+function isExtractOnly() {
+  return state.data?.meta?.mode === "extract_only";
+}
+
 function joined() {
-  const R = Object.fromEntries(state.data.results.map(r => [r.req_id, r]));
-  return state.data.requirements.map(q => ({ ...q, ...R[q.req_id] }));
+  const R = Object.fromEntries((state.data.results || []).map(r => [r.req_id, r]));
+  return state.data.requirements.map(q => ({
+    ...q,
+    ...(R[q.req_id] || { verdict: q.adopted === false ? "已剔除" : "待核验", reason: "", evidence: [], method: "extract" })
+  }));
 }
+
 function badge(v) {
+  if (v === "已剔除") return `<span class="badge b-rej">不采纳</span>`;
+  if (v === "待核验") return `<span class="badge b-ext">采纳</span>`;
   const c = v === "满足" ? "b-pass" : v === "不满足" ? "b-fail" : "b-unk";
-  return `<span class="badge ${c}">${v}</span>`;
+  return `<span class="badge ${c}">${esc(v)}</span>`;
 }
-const METHOD_LABEL = { rule: "规则", llm: "LLM", rag: "RAG", agent: "Agent", "long-context": "长上下文" };
 
 function render() {
   const rows = joined(), m = state.data.meta;
-  const n = v => rows.filter(r => r.verdict === v).length;
-  const dqFail = rows.filter(r => r.is_disqualifying && r.verdict === "不满足");
-  $("#stats").innerHTML = `
-    <div class="stat"><div class="num">${rows.length}</div><div class="lbl">核验项</div></div>
-    <div class="stat fail"><div class="num">${n("不满足")}</div><div class="lbl">不满足</div></div>
-    <div class="stat unk"><div class="num">${n("无法判断")}</div><div class="lbl">需人工复核</div></div>
-    <div class="stat pass"><div class="num">${n("满足")}</div><div class="lbl">满足</div></div>
-    <div class="stat"><div class="num">${m.seconds}s</div><div class="lbl">耗时 · ${esc(m.model)}</div></div>
-    <div class="stat"><div class="num">¥${m.cost_cny}</div><div class="lbl">${m.tokens.toLocaleString()} tokens</div></div>`;
-  $("#alert").innerHTML = dqFail.length
-    ? `<div class="alert">⚠️ 发现 <b>${dqFail.length}</b> 项<b>否决条款</b>不满足，该投标可能被否决：${dqFail.map(r => esc(r.category)).join("、")}</div>`
-    : `<div class="alert ok">✓ 未发现否决条款不满足项</div>`;
+  $$(".chip.check-only").forEach(el => el.style.display = isExtractOnly() ? "none" : "inline-block");
+  $$(".ext-only").forEach(el => el.style.display = isExtractOnly() ? "inline-block" : "none");
+
+  $("#noticeBar").innerHTML = m.notice ? `<div class="alert info">ℹ️ ${esc(m.notice)}</div>` : "";
+
+  if (isExtractOnly()) {
+    const kept = rows.filter(r => r.adopted !== false);
+    const dqCnt = kept.filter(r => r.is_disqualifying).length;
+    const catCnt = new Set(kept.map(r => r.category)).size;
+    $("#stats").innerHTML = `
+      <div class="stat pass"><div class="num">${kept.length}</div><div class="lbl">采纳真值 · 已剔除 ${rows.length - kept.length}</div></div>
+      <div class="stat fail"><div class="num">${dqCnt}</div><div class="lbl">否决/实质性条款</div></div>
+      <div class="stat"><div class="num">${kept.length - dqCnt}</div><div class="lbl">一般响应条款</div></div>
+      <div class="stat"><div class="num">${catCnt} 类</div><div class="lbl">覆盖类别 · 共 ${m.tender_pages} 页</div></div>
+      <div class="stat"><div class="num">${m.seconds}s</div><div class="lbl">耗时 · ${esc(m.model)}</div></div>
+      <div class="stat"><div class="num">¥${m.cost_cny}</div><div class="lbl">${(m.tokens || 0).toLocaleString()} tokens</div></div>`;
+    const pName = m.tender_meta?.project_name ? `（项目：${esc(m.tender_meta.project_name)}）` : "";
+    $("#alert").innerHTML = `<div class="alert ok">✓ 招标文件条款抽取完成${pName}。逐条对照右侧原文剔除误抽项后，点击「💾 存为真值库」即可直接落盘至 <code>data/labels/</code>。</div>`;
+  } else {
+    const n = v => rows.filter(r => r.verdict === v).length;
+    const dqFail = rows.filter(r => r.is_disqualifying && r.verdict === "不满足");
+    $("#stats").innerHTML = `
+      <div class="stat"><div class="num">${rows.length}</div><div class="lbl">核验项</div></div>
+      <div class="stat fail"><div class="num">${n("不满足")}</div><div class="lbl">不满足</div></div>
+      <div class="stat unk"><div class="num">${n("无法判断")}</div><div class="lbl">需人工复核</div></div>
+      <div class="stat pass"><div class="num">${n("满足")}</div><div class="lbl">满足</div></div>
+      <div class="stat"><div class="num">${m.seconds}s</div><div class="lbl">耗时 · ${esc(m.model)}</div></div>
+      <div class="stat"><div class="num">¥${m.cost_cny}</div><div class="lbl">${(m.tokens || 0).toLocaleString()} tokens</div></div>`;
+    $("#alert").innerHTML = dqFail.length
+      ? `<div class="alert">⚠️ 发现 <b>${dqFail.length}</b> 项<b>否决条款</b>不满足，该投标存在废标风险：${dqFail.map(r => esc(r.category)).join("、")}</div>`
+      : `<div class="alert ok">✓ 未发现否决条款不满足项</div>`;
+  }
   renderTable();
   renderDetail();
 }
+
 function renderTable() {
   const q = state.q.trim();
   const rows = joined().filter(r =>
     (state.filter === "all" || (state.filter === "dq" ? r.is_disqualifying : r.verdict === state.filter)) &&
-    (!q || (r.text + r.category).includes(q)));
-  const order = { "不满足": 0, "无法判断": 1, "满足": 2 };
-  rows.sort((a, b) => order[a.verdict] - order[b.verdict] || (b.is_disqualifying - a.is_disqualifying));
+    (!q || (r.text + r.category + (r.section || "")).includes(q)));
+  const order = { "不满足": 0, "无法判断": 1, "满足": 2, "待核验": 3, "已剔除": 4 };
+  rows.sort((a, b) => (order[a.verdict] ?? 9) - (order[b.verdict] ?? 9) || (isExtractOnly() ? (a.source_page - b.source_page) : ((b.is_disqualifying - a.is_disqualifying) || (a.source_page - b.source_page))));
   $("#tbody").innerHTML = rows.map(r => `
-    <tr class="row ${state.sel === r.req_id ? "sel" : ""}" data-id="${r.req_id}">
+    <tr class="row ${state.sel === r.req_id ? "sel" : ""} ${r.adopted === false ? "rejected" : ""}" data-id="${r.req_id}">
       <td>${badge(r.verdict)}</td>
       <td class="cat">${esc(r.category)}${r.is_disqualifying ? '<br><span class="dq">否决项</span>' : ""}</td>
-      <td class="clause">${esc(r.text)}<div class="cat" style="margin-top:4px">招标文件 第 ${r.source_page} 页</div></td>
-      <td><span class="method">${METHOD_LABEL[r.method] || r.method}</span></td>
+      <td class="clause">${esc(r.text)}<div class="cat" style="margin-top:4px">招标文件 第 ${r.source_page} 页${r.section ? " · " + esc(r.section) : ""}</div></td>
+      <td><span class="method">${METHOD_LABEL[r.method] || esc(r.method)}</span></td>
     </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:30px">无匹配条款</td></tr>`;
   $$("#tbody tr.row").forEach(tr => tr.onclick = () => { state.sel = tr.dataset.id; renderTable(); renderDetail(); });
 }
+
 function pageView(docId, pageNo, quotes, fail) {
   const key = `${docId}-${pageNo}`;
-  let txt = esc(state.data.pages[key] || "（页面文本未加载）");
-  quotes.forEach(qt => { const e = esc(qt); txt = txt.split(e).join(`<mark class="${fail ? "fail" : ""}">${e}</mark>`); });
+  let txt = esc(state.data.pages?.[key] || "（该页原文为空或未加载）");
+  quotes.forEach(qt => {
+    if (!qt) return;
+    const e = esc(qt);
+    txt = txt.split(e).join(`<mark class="${fail ? "fail" : ""}">${e}</mark>`);
+  });
   const docName = docId === "T" ? "招标文件" : "投标文件";
   return `<div class="page"><div class="pno"><span>${docName}</span><span>第 ${pageNo} 页</span></div>${txt}</div>`;
 }
+
 function renderDetail() {
   const r = joined().find(x => x.req_id === state.sel);
-  if (!r) { $("#detail").innerHTML = `<div class="empty">点击任一条款，查看判断理由与原文证据</div>`; return; }
+  if (!r) { $("#detail").innerHTML = `<div class="empty">点击左侧任一条款，查看判断依据与带页码原文</div>`; return; }
+
+  if (isExtractOnly()) {
+    $("#detail").innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">${badge(r.verdict)}
+        <b>${esc(r.category)}</b>${r.is_disqualifying ? '<span class="dq">否决项</span>' : ""}
+        <span class="method" style="margin-left:auto">${esc(r.req_id)}</span></div>
+      <div class="kv"><div class="k">抽取条款内容（可直接微调修正）</div>
+        <textarea style="width:100%;min-height:76px;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;line-height:1.5" onchange="editReqText('${r.req_id}', this.value)">${esc(r.text)}</textarea>
+      </div>
+      <div class="kv"><div class="k">招标文件第 ${r.source_page} 页原文回溯</div>${pageView("T", r.source_page, [r.text.slice(0, 28)], false)}</div>
+      <div class="kv"><div class="k">核对备注（如剔除原因）</div>
+        <input style="width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px" placeholder="可选填写备注…" value="${esc(r.note || "")}" onchange="editReqNote('${r.req_id}', this.value)" />
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn ${r.adopted === false ? "primary" : ""}" onclick="toggleAdopt('${r.req_id}')">${r.adopted === false ? "✓ 恢复采纳" : "✕ 剔除该条（非真值）"}</button>
+        <button class="btn" onclick="toggleDq('${r.req_id}')">切换：${r.is_disqualifying ? "改为一般项" : "标为否决项"}</button>
+      </div>`;
+    return;
+  }
+
   const byPage = {};
-  r.evidence.forEach(e => (byPage[`${e.doc_id}|${e.page_no}`] ||= []).push(e.quote));
+  (r.evidence || []).forEach(e => (byPage[`${e.doc_id}|${e.page_no}`] ||= []).push(e.quote));
   const fail = r.verdict === "不满足";
+  const evHtml = Object.keys(byPage).length
+    ? Object.entries(byPage).map(([k, qs]) => { const [d, p] = k.split("|"); return pageView(d, +p, qs, fail); }).join("")
+    : `<div class="cat">未摘录到具体投标片段（详见上方判断理由）</div>`;
+
   $("#detail").innerHTML = `
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">${badge(r.verdict)}
       <b>${esc(r.category)}</b>${r.is_disqualifying ? '<span class="dq">否决项</span>' : ""}
-      <span class="method" style="margin-left:auto">${METHOD_LABEL[r.method] || r.method}</span></div>
+      <span class="method" style="margin-left:auto">${METHOD_LABEL[r.method] || esc(r.method)}</span></div>
     <div class="kv"><div class="k">判断理由</div><div class="v">${esc(r.reason)}</div></div>
-    <div class="kv"><div class="k">招标要求原文</div>${pageView("T", r.source_page, [], false)}</div>
-    <div class="kv"><div class="k">投标文件证据（${r.evidence.length} 处）</div><div class="ev-list">
-      ${Object.entries(byPage).map(([k, qs]) => { const [d, p] = k.split("|"); return pageView(d, +p, qs, fail); }).join("")}
-    </div></div>
+    <div class="kv"><div class="k">招标要求原文（第 ${r.source_page} 页）</div>${pageView("T", r.source_page, [], false)}</div>
+    <div class="kv"><div class="k">投标文件证据（${(r.evidence || []).length} 处）</div><div class="ev-list">${evHtml}</div></div>
     <div style="display:flex;gap:8px">
       <button class="btn" onclick="review('${r.req_id}','满足')">人工改判：满足</button>
       <button class="btn" onclick="review('${r.req_id}','不满足')">人工改判：不满足</button>
     </div>`;
 }
+
+function toggleDq(id) {
+  const q = state.data.requirements.find(x => x.req_id === id);
+  if (q) { q.is_disqualifying = !q.is_disqualifying; render(); }
+}
+
+function toggleAdopt(id) {
+  const q = state.data.requirements.find(x => x.req_id === id);
+  if (q) { q.adopted = q.adopted === false; render(); }
+}
+
+function editReqText(id, val) {
+  const q = state.data.requirements.find(x => x.req_id === id);
+  if (q && val.trim()) { q.text = val.trim(); renderTable(); }
+}
+
+function editReqNote(id, val) {
+  const q = state.data.requirements.find(x => x.req_id === id);
+  if (q) q.note = val.trim();
+}
+
+$("#btnAddReq").onclick = () => {
+  if (!state.data) return;
+  const pageNo = +(prompt("请输入漏抽条款所在的招标文件页码（数字）：", "1") || 0);
+  if (!pageNo) return;
+  const category = prompt("请输入所属类别（如 报价限价 / 投标有效期 / 资质与许可证书）：", "其他实质性条款") || "其他实质性条款";
+  const text = prompt("请输入漏抽条款原文：");
+  if (!text || !text.trim()) return;
+  const newId = `R${String(state.data.requirements.length + 1).padStart(2, "0")}`;
+  state.data.requirements.push({
+    req_id: newId, adopted: true, category: category.trim(), text: text.trim(),
+    is_disqualifying: true, source_page: pageNo, section: "人工补录", note: ""
+  });
+  state.sel = newId;
+  render();
+};
+
+$("#btnSaveGold").onclick = async () => {
+  if (!state.data) return;
+  const defaultId = (state.data.meta.tender_name || "T02").replace(/\.[^.]+$/, "").slice(0, 28);
+  const docId = prompt("请输入保存的真值编号（将保存为 data/labels/<编号>_gold.json）：", defaultId);
+  if (!docId) return;
+  try {
+    const resp = await fetch("/api/save_gold", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        doc_id: docId.trim(),
+        source_file: state.data.meta.tender_name || "",
+        requirements: state.data.requirements
+      })
+    });
+    const res = await resp.json();
+    if (!resp.ok) throw new Error(res.error || "保存失败");
+    alert(`✅ 已保存正式真值文件：${res.saved_path}\n采纳 ${res.adopted_count} 条 · 剔除 ${res.rejected_count} 条`);
+  } catch (e) {
+    alert("保存失败：" + (e.message || e));
+  }
+};
+
 function review(id, v) {
   const r = state.data.results.find(x => x.req_id === id);
+  if (!r) return;
   r.reason = `【人工复核改判为「${v}」，原判「${r.verdict}」】` + r.reason.replace(/^【.*?】/, "");
-  r.verdict = v; r.method = "人工";
+  r.verdict = v;
+  r.method = "人工";
   render();
 }
-METHOD_LABEL["人工"] = "人工";
 
 /* ---------- 筛选 / 搜索 / 导出 ---------- */
 $$(".chip").forEach(c => c.onclick = () => {
-  $$(".chip").forEach(x => x.classList.remove("on")); c.classList.add("on");
-  state.filter = c.dataset.f; renderTable();
+  $$(".chip").forEach(x => x.classList.remove("on"));
+  c.classList.add("on");
+  state.filter = c.dataset.f;
+  renderTable();
 });
 $("#search").oninput = e => { state.q = e.target.value; renderTable(); };
 $("#btnExport").onclick = () => {
-  const blob = new Blob([JSON.stringify({ meta: state.data.meta, items: joined() }, null, 2)], { type: "application/json" });
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "bidcheck-report.json" });
+  if (!state.data) return;
+  const out = isExtractOnly()
+    ? { meta: state.data.meta, requirements: state.data.requirements }
+    : { meta: state.data.meta, items: joined() };
+  const fname = isExtractOnly() ? "bidcheck-extracted-requirements.json" : "bidcheck-check-report.json";
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: fname });
   a.click();
 };
 </script>

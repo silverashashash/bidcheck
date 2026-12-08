@@ -49,7 +49,10 @@ reports/       评测报告输出
 ```bash
 uv sync
 cp .env.example .env   # 填入 API key
-uv run python -m bidcheck.llm   # 测试模型连通性
+uv run python -m bidcheck.llm                                     # 测试模型连通性
+uv run python -m bidcheck.parse data/raw/T01.pdf                  # 预览文档分页与表格解析
+uv run python -m bidcheck.extract data/raw/T01.pdf --out T01.json # 抽取核验要求清单
+uv run python -m bidcheck.server                                  # 启动网页端文件上传与实时核验 (http://127.0.0.1:8766)
 ```
 
 ## 数据合规

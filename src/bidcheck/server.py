@@ -1,0 +1,659 @@
+"""本地 Web 服务：托管 web/ 静态页面并提供真实文件上传解析、条款抽取与合规核验 API。
+
+零额外第三方依赖（基于 Python 3.12 标准库 http.server + email.parser）。
+
+启动方式:
+    uv run python -m bidcheck.server
+    uv run python -m bidcheck.server --port 8766
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import tempfile
+import time
+from dataclasses import dataclass
+from datetime import datetime
+from email.parser import BytesParser
+from email.policy import default as email_default_policy
+from http import HTTPStatus
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from bidcheck.extract import extract_from_pages
+from bidcheck.gold import (
+    load_verified_requirements,
+    match_clause,
+    score_extraction_lists,
+)
+from bidcheck.judge import judge_long_context
+from bidcheck.llm import LLM, PROVIDERS
+from bidcheck.parse import SUPPORTED_SUFFIXES, parse_document
+from bidcheck.schema import Page, Requirement, TenderMeta
+from bidcheck.taxonomy import ALL_CATEGORIES, normalize_category
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+WEB_DIR = REPO_ROOT / "web"
+LABELS_DIR = REPO_ROOT / "data" / "labels"
+MAX_UPLOAD_BYTES = 80 * 1024 * 1024  # 80 MB
+_SAFE_DOC_ID_RE = re.compile(r"[^A-Za-z0-9_\-\u4e00-\u9fff]+")
+
+
+@dataclass
+class UploadedFile:
+    filename: str
+    content: bytes
+
+
+def parse_multipart_form(content_type: str, body: bytes) -> tuple[dict[str, str], dict[str, UploadedFile]]:
+    """使用标准库 email.parser 解析 multipart/form-data 请求体。"""
+    if "multipart/form-data" not in content_type.lower():
+        raise ValueError("请求 Content-Type 必须为 multipart/form-data")
+
+    raw_mime = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode() + body
+    msg = BytesParser(policy=email_default_policy).parsebytes(raw_mime)
+    if not msg.is_multipart():
+        raise ValueError("无法解析 multipart 表单数据")
+
+    fields: dict[str, str] = {}
+    files: dict[str, UploadedFile] = {}
+
+    for part in msg.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        if not name:
+            continue
+        filename = part.get_filename()
+        payload = part.get_payload(decode=True) or b""
+        if filename is not None:
+            files[name] = UploadedFile(filename=filename, content=payload)
+        else:
+            charset = part.get_content_charset() or "utf-8"
+            fields[name] = payload.decode(charset, errors="replace").strip()
+
+    return fields, files
+
+
+def _estimate_cost_cny(provider: str, prompt_tokens: int, completion_tokens: int) -> float:
+    """按主流公开单价粗略估算人民币成本（仅供界面与评测参考）。"""
+    if provider == "ollama":
+        return 0.0
+    if provider == "zhipu":
+        # 智谱轻量模型估算：输入 1 元/百万，输出 4 元/百万
+        cost = (prompt_tokens * 1.0 + completion_tokens * 4.0) / 1_000_000
+        return round(cost, 4)
+    # DeepSeek V3 标准价估算：输入 2 元/百万，输出 8 元/百万
+    cost = (prompt_tokens * 2.0 + completion_tokens * 8.0) / 1_000_000
+    return round(cost, 4)
+
+
+def _save_and_parse(upload: UploadedFile, *, doc_id: str, tmp_dir: Path) -> list[Page]:
+    suffix = Path(upload.filename).suffix.lower()
+    if suffix == ".doc":
+        raise ValueError(f"暂不支持旧版二进制 .doc 文件（{upload.filename}），请先另存为 .docx 或 .pdf")
+    if suffix not in SUPPORTED_SUFFIXES:
+        raise ValueError(f"不支持的文件格式 {suffix or '(无后缀)'}，请上传 .pdf 或 .docx 文件")
+    if not upload.content:
+        raise ValueError(f"上传文件为空：{upload.filename}")
+
+    safe_path = tmp_dir / f"{doc_id}{suffix}"
+    safe_path.write_bytes(upload.content)
+    pages = parse_document(safe_path, doc_id=doc_id)
+    if not any(pg.text.strip() for pg in pages):
+        raise ValueError(
+            f"文件「{upload.filename}」未提取到可识别文字，可能是纯图片扫描件（v1 暂不含 OCR）。"
+        )
+    return pages
+
+
+def handle_health() -> dict:
+    default_prov = os.getenv("BIDCHECK_PROVIDER", "deepseek")
+    configured = [
+        p for p in PROVIDERS if p == "ollama" or bool(os.getenv(f"{p.upper()}_API_KEY"))
+    ]
+    return {
+        "ok": True,
+        "default_provider": default_prov,
+        "providers": list(PROVIDERS),
+        "configured_providers": configured,
+        "methods": [
+            {"id": "long-context", "name": "长上下文 (long-context)", "ready": True},
+            {"id": "rag", "name": "RAG 检索 + 规则 (W4 排期)", "ready": False},
+            {"id": "agent", "name": "Agent 工具调用 (W4 排期)", "ready": False},
+        ],
+        "categories": [c.name for c in ALL_CATEGORIES],
+    }
+
+
+def handle_gold_list(*, labels_dir: Path | None = None) -> dict:
+    """列出 data/labels/ 下可用于评测对比的真值/候选 JSON 文件。"""
+    d = labels_dir or LABELS_DIR
+    files_out: list[dict] = []
+    if d.is_dir():
+        for p in sorted(d.glob("*.json")):
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                reqs = data.get("requirements", []) if isinstance(data, dict) else []
+                kept = sum(1 for r in reqs if isinstance(r, dict) and r.get("adopted", True))
+                files_out.append({"name": p.name, "count": kept})
+            except (OSError, ValueError):
+                continue
+    return {"files": files_out}
+
+
+def handle_save_gold_request(payload: dict, *, labels_dir: Path | None = None) -> dict:
+    """将人工在网页端核对后的抽取条款保存为正式金标准 JSON（落盘至 data/labels/）。"""
+    target_dir = labels_dir or LABELS_DIR
+    raw_id = str(payload.get("doc_id") or "").strip() or "T_custom"
+    safe_id = _SAFE_DOC_ID_RE.sub("_", raw_id).strip("_") or "T_custom"
+    raw_reqs = payload.get("requirements")
+    if not isinstance(raw_reqs, list) or not raw_reqs:
+        raise ValueError("requirements 不能为空列表")
+
+    normalized_items: list[dict] = []
+    adopted_cnt = 0
+    for idx, item in enumerate(raw_reqs, start=1):
+        if not isinstance(item, dict):
+            continue
+        txt = str(item.get("text") or "").strip()
+        if not txt:
+            continue
+        adopted = bool(item.get("adopted", True))
+        if adopted:
+            adopted_cnt += 1
+        normalized_items.append(
+            {
+                "req_id": f"R{idx:02d}",
+                "adopted": adopted,
+                "category": normalize_category(str(item.get("category") or "")),
+                "text": txt,
+                "is_disqualifying": bool(item.get("is_disqualifying", True)),
+                "source_page": max(1, int(item.get("source_page") or 1)),
+                "section": str(item.get("section") or "").strip(),
+                "note": str(item.get("note") or "").strip(),
+            }
+        )
+
+    if adopted_cnt == 0:
+        raise ValueError("至少需要保留 1 条采纳（adopted=true）的真值条款")
+
+    target_dir.mkdir(parents=True, exist_ok=True)
+    out_path = target_dir / f"{safe_id}_gold.json"
+    doc_payload = {
+        "doc_id": safe_id,
+        "source_file": str(payload.get("source_file") or ""),
+        "verified_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "total_items": len(normalized_items),
+        "adopted_count": adopted_cnt,
+        "rejected_count": len(normalized_items) - adopted_cnt,
+        "requirements": normalized_items,
+    }
+    out_path.write_text(json.dumps(doc_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "ok": True,
+        "saved_path": str(out_path.relative_to(REPO_ROOT))
+        if out_path.is_relative_to(REPO_ROOT)
+        else str(out_path),
+        "adopted_count": adopted_cnt,
+        "rejected_count": len(normalized_items) - adopted_cnt,
+    }
+
+
+def handle_extract_request(
+    fields: dict[str, str],
+    files: dict[str, UploadedFile],
+    *,
+    llm: LLM | None = None,
+) -> dict:
+    if "tender" not in files:
+        raise ValueError("请先上传招标文件（.pdf 或 .docx）")
+
+    provider = fields.get("provider") or None
+    t0 = time.perf_counter()
+
+    with tempfile.TemporaryDirectory(prefix="bidcheck_") as tmp:
+        tmp_dir = Path(tmp)
+        tender_up = files["tender"]
+        tender_pages = _save_and_parse(tender_up, doc_id="T", tmp_dir=tmp_dir)
+        client = llm or LLM(provider)
+        ext = extract_from_pages(
+            tender_pages,
+            llm=client,
+            source_file=tender_up.filename,
+        )
+
+    elapsed = round(time.perf_counter() - t0, 1)
+    tokens = ext.prompt_tokens + ext.completion_tokens
+    page_map = {f"T-{pg.page_no}": pg.text for pg in tender_pages}
+
+    return {
+        "meta": {
+            "mode": "extract_only",
+            "tender_name": tender_up.filename,
+            "bid_name": "",
+            "tender_pages": len(tender_pages),
+            "bid_pages": 0,
+            "tender_meta": ext.meta.model_dump(),
+            "provider": ext.provider,
+            "model": ext.model,
+            "tokens": tokens,
+            "prompt_tokens": ext.prompt_tokens,
+            "completion_tokens": ext.completion_tokens,
+            "cost_cny": _estimate_cost_cny(ext.provider, ext.prompt_tokens, ext.completion_tokens),
+            "seconds": elapsed,
+            "notice": "",
+        },
+        "pages": page_map,
+        "requirements": [r.model_dump() for r in ext.requirements],
+        "results": [],
+    }
+
+
+def handle_check_request(
+    fields: dict[str, str],
+    files: dict[str, UploadedFile],
+    *,
+    llm: LLM | None = None,
+) -> dict:
+    if "tender" not in files or "bid" not in files:
+        raise ValueError("核验模式需同时上传「招标文件」与「投标文件」")
+
+    provider = fields.get("provider") or None
+    requested_method = fields.get("method") or "long-context"
+    t0 = time.perf_counter()
+
+    with tempfile.TemporaryDirectory(prefix="bidcheck_") as tmp:
+        tmp_dir = Path(tmp)
+        tender_up = files["tender"]
+        bid_up = files["bid"]
+        tender_pages = _save_and_parse(tender_up, doc_id="T", tmp_dir=tmp_dir)
+        bid_pages = _save_and_parse(bid_up, doc_id="B", tmp_dir=tmp_dir)
+
+        client = llm or LLM(provider)
+        preset_raw = fields.get("preset_requirements") or ""
+        if preset_raw:
+            parsed_preset = json.loads(preset_raw)
+            kept = [r for r in parsed_preset if isinstance(r, dict) and r.get("adopted", True)]
+            reqs = [
+                Requirement(
+                    req_id=f"R{i:02d}",
+                    category=normalize_category(str(r.get("category") or "")),
+                    text=str(r["text"]),
+                    is_disqualifying=bool(r.get("is_disqualifying", True)),
+                    source_page=max(1, int(r.get("source_page") or 1)),
+                    section=str(r.get("section") or ""),
+                )
+                for i, r in enumerate(kept, start=1)
+                if str(r.get("text") or "").strip()
+            ]
+            ext_p_tok, ext_c_tok = 0, 0
+            ext_provider, ext_model = client.provider, client.model
+            ext_meta = TenderMeta()
+        else:
+            ext = extract_from_pages(
+                tender_pages,
+                llm=client,
+                source_file=tender_up.filename,
+            )
+            reqs = ext.requirements
+            ext_p_tok, ext_c_tok = ext.prompt_tokens, ext.completion_tokens
+            ext_provider, ext_model = ext.provider, ext.model
+            ext_meta = ext.meta
+
+        jdg = judge_long_context(
+            reqs,
+            bid_pages,
+            llm=client,
+            tender_doc_id="T",
+            bid_doc_id="B",
+        )
+
+    elapsed = round(time.perf_counter() - t0, 1)
+    p_tok = ext_p_tok + jdg.prompt_tokens
+    c_tok = ext_c_tok + jdg.completion_tokens
+    notices: list[str] = []
+    if preset_raw:
+        notices.append(f"已直接复用你刚才抽取并确认的 {len(reqs)} 条招标核验条款（跳过重复抽取）。")
+    if requested_method != "long-context":
+        notices.append(
+            f"所选「{requested_method}」方案排期在 W4 实现，本次已自动使用 long-context 基线完成真实核验。"
+        )
+    if jdg.truncated_bid:
+        notices.append("投标文件总字数超出长上下文安全窗口，末尾部分页面已被截断。")
+
+    page_map = {f"T-{pg.page_no}": pg.text for pg in tender_pages}
+    page_map.update({f"B-{pg.page_no}": pg.text for pg in bid_pages})
+
+    return {
+        "meta": {
+            "mode": "check",
+            "tender_name": tender_up.filename,
+            "bid_name": bid_up.filename,
+            "tender_pages": len(tender_pages),
+            "bid_pages": len(bid_pages),
+            "tender_meta": ext_meta.model_dump(),
+            "provider": jdg.provider or ext_provider,
+            "model": jdg.model or ext_model,
+            "requested_method": requested_method,
+            "effective_method": jdg.method,
+            "tokens": p_tok + c_tok,
+            "prompt_tokens": p_tok,
+            "completion_tokens": c_tok,
+            "cost_cny": _estimate_cost_cny(ext_provider, p_tok, c_tok),
+            "seconds": elapsed,
+            "notice": " ".join(notices),
+        },
+        "pages": page_map,
+        "requirements": [r.model_dump() for r in reqs],
+        "results": [r.model_dump() for r in jdg.results],
+    }
+
+
+def _cluster_multi_model_extractions(
+    model_reqs: list[tuple[str, list[Requirement]]],
+) -> list[dict]:
+    """将多个模型抽取出的条款按 v2 相似度聚类，标记每个簇被哪些模型抽到。"""
+    clusters: list[dict] = []
+    for run_id, reqs in model_reqs:
+        for r in reqs:
+            best_idx = -1
+            best_sc = 0.0
+            for idx, cl in enumerate(clusters):
+                sc, kind = match_clause(cl["text"], r.text, threshold=0.85, allow_contain=True)
+                if kind and sc > best_sc:
+                    best_sc = sc
+                    best_idx = idx
+            if best_idx == -1:
+                clusters.append(
+                    {
+                        "category": r.category,
+                        "text": r.text,
+                        "is_disqualifying": r.is_disqualifying,
+                        "source_page": r.source_page,
+                        "hits": {run_id: r.text},
+                    }
+                )
+            else:
+                target = clusters[best_idx]
+                target["hits"].setdefault(run_id, r.text)
+                if len(r.text) > len(target["text"]):
+                    target["text"] = r.text
+                target["is_disqualifying"] = target["is_disqualifying"] or r.is_disqualifying
+                target["source_page"] = min(target["source_page"], r.source_page)
+
+    clusters.sort(key=lambda c: (-len(c["hits"]), c["source_page"]))
+    for i, c in enumerate(clusters, start=1):
+        c["cluster_id"] = f"C{i:02d}"
+        c["hit_count"] = len(c["hits"])
+    return clusters
+
+
+def handle_compare_request(
+    fields: dict[str, str],
+    files: dict[str, UploadedFile],
+    *,
+    llms: dict[str, LLM] | None = None,
+    labels_dir: Path | None = None,
+) -> dict:
+    """多模型 / 多方案横向对比接口：文档仅解析 1 次，复用给所有勾选组合。"""
+    if "tender" not in files:
+        raise ValueError("请至少上传「招标文件」")
+
+    provs = [p.strip() for p in (fields.get("providers") or "").split(",") if p.strip()]
+    if not provs:
+        raise ValueError("请至少勾选 1 个要对比的模型")
+    methods = [m.strip() for m in (fields.get("methods") or "long-context").split(",") if m.strip()]
+    gold_name = Path(fields.get("gold_file") or "").name
+    target_labels = labels_dir or LABELS_DIR
+
+    gold_reqs: list[Requirement] | None = None
+    if gold_name:
+        gold_path = target_labels / gold_name
+        if not gold_path.is_file():
+            raise ValueError(f"找不到指定的真值文件: {gold_name}")
+        gold_reqs = load_verified_requirements(gold_path)
+
+    has_bid = "bid" in files
+    with tempfile.TemporaryDirectory(prefix="bidcheck_cmp_") as tmp:
+        tmp_dir = Path(tmp)
+        tender_up = files["tender"]
+        tender_pages = _save_and_parse(tender_up, doc_id="T", tmp_dir=tmp_dir)
+        bid_pages = (
+            _save_and_parse(files["bid"], doc_id="B", tmp_dir=tmp_dir) if has_bid else []
+        )
+
+    page_map = {f"T-{pg.page_no}": pg.text for pg in tender_pages}
+    page_map.update({f"B-{pg.page_no}": pg.text for pg in bid_pages})
+
+    # ---- 模式 A：单传招标文件 -> 多模型抽取横向对比 ----
+    if not has_bid:
+        runs: list[dict] = []
+        extracted_sets: list[tuple[str, list[Requirement]]] = []
+        gold_texts = [g.text for g in gold_reqs] if gold_reqs else None
+
+        for prov in provs:
+            run_id = prov
+            try:
+                client = (llms or {}).get(prov) or LLM(prov)
+                ext = extract_from_pages(
+                    tender_pages, llm=client, source_file=tender_up.filename
+                )
+                tok = ext.prompt_tokens + ext.completion_tokens
+                row: dict = {
+                    "run_id": run_id,
+                    "provider": prov,
+                    "model": ext.model,
+                    "ok": True,
+                    "count": len(ext.requirements),
+                    "dq_count": sum(1 for r in ext.requirements if r.is_disqualifying),
+                    "seconds": round(ext.latency_s, 2),
+                    "tokens": tok,
+                    "cost_cny": _estimate_cost_cny(prov, ext.prompt_tokens, ext.completion_tokens),
+                }
+                if gold_texts is not None:
+                    row["score"] = score_extraction_lists(
+                        gold_texts, [r.text for r in ext.requirements]
+                    )
+                runs.append(row)
+                extracted_sets.append((run_id, ext.requirements))
+            except Exception as exc:  # noqa: BLE001
+                runs.append({"run_id": run_id, "provider": prov, "model": "-", "ok": False, "error": str(exc)})
+
+        clusters = _cluster_multi_model_extractions(extracted_sets)
+        return {
+            "mode": "extract_compare",
+            "tender_name": tender_up.filename,
+            "tender_pages": len(tender_pages),
+            "gold_file": gold_name,
+            "gold_count": len(gold_reqs) if gold_reqs else 0,
+            "runs": runs,
+            "clusters": clusters,
+            "pages": page_map,
+        }
+
+    # ---- 模式 B：双传招投标文件 -> (核验方案 × 模型) 横向对比 ----
+    bid_up = files["bid"]
+    if gold_reqs is not None:
+        base_reqs = gold_reqs
+        req_source = f"真值文件 {gold_name}（{len(base_reqs)} 条）"
+    else:
+        first_prov = provs[0]
+        base_client = (llms or {}).get(first_prov) or LLM(first_prov)
+        ext = extract_from_pages(tender_pages, llm=base_client, source_file=tender_up.filename)
+        base_reqs = ext.requirements
+        req_source = f"{ext.provider}/{ext.model} 自动抽取（{len(base_reqs)} 条公共考题）"
+
+    runs = []
+    matrix_by_req: dict[str, dict[str, dict]] = {r.req_id: {} for r in base_reqs}
+
+    for method in methods:
+        for prov in provs:
+            run_id = f"{method} · {prov}"
+            try:
+                client = (llms or {}).get(prov) or LLM(prov)
+                # 目前已就绪 long-context；rag/agent 在 W4 接入同一路由
+                jdg = judge_long_context(
+                    base_reqs, bid_pages, llm=client, tender_doc_id="T", bid_doc_id="B"
+                )
+                tok = jdg.prompt_tokens + jdg.completion_tokens
+                pass_n = sum(1 for r in jdg.results if r.verdict.value == "满足")
+                fail_n = sum(1 for r in jdg.results if r.verdict.value == "不满足")
+                unk_n = sum(1 for r in jdg.results if r.verdict.value == "无法判断")
+                dq_map = {r.req_id: r.is_disqualifying for r in base_reqs}
+                dq_fail_n = sum(
+                    1 for r in jdg.results if r.verdict.value == "不满足" and dq_map.get(r.req_id)
+                )
+                runs.append(
+                    {
+                        "run_id": run_id,
+                        "method": method,
+                        "effective_method": jdg.method,
+                        "provider": prov,
+                        "model": jdg.model,
+                        "ok": True,
+                        "pass_n": pass_n,
+                        "fail_n": fail_n,
+                        "unknown_n": unk_n,
+                        "dq_fail_n": dq_fail_n,
+                        "seconds": round(jdg.latency_s, 2),
+                        "tokens": tok,
+                        "cost_cny": _estimate_cost_cny(prov, jdg.prompt_tokens, jdg.completion_tokens),
+                    }
+                )
+                for r in jdg.results:
+                    matrix_by_req.setdefault(r.req_id, {})[run_id] = r.model_dump()
+            except Exception as exc:  # noqa: BLE001
+                runs.append(
+                    {
+                        "run_id": run_id,
+                        "method": method,
+                        "provider": prov,
+                        "model": "-",
+                        "ok": False,
+                        "error": str(exc),
+                    }
+                )
+
+    ok_run_ids = [r["run_id"] for r in runs if r.get("ok")]
+    items_out: list[dict] = []
+    disagree_cnt = 0
+    for req in base_reqs:
+        cells = matrix_by_req.get(req.req_id, {})
+        verdicts = {cells[rid]["verdict"] for rid in ok_run_ids if rid in cells}
+        disagree = len(verdicts) > 1
+        if disagree:
+            disagree_cnt += 1
+        items_out.append(
+            {
+                **req.model_dump(),
+                "disagree": disagree,
+                "cells": cells,
+            }
+        )
+
+    return {
+        "mode": "check_compare",
+        "tender_name": tender_up.filename,
+        "bid_name": bid_up.filename,
+        "tender_pages": len(tender_pages),
+        "bid_pages": len(bid_pages),
+        "req_source": req_source,
+        "disagree_count": disagree_cnt,
+        "runs": runs,
+        "items": items_out,
+        "pages": page_map,
+    }
+
+
+class BidcheckHTTPHandler(SimpleHTTPRequestHandler):
+    """同时提供 web/ 静态资源与 /api/* 接口。"""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, directory=str(WEB_DIR), **kwargs)
+
+    def end_headers(self) -> None:
+        if not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def _send_json(self, status: int, payload: dict) -> None:
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self) -> None:
+        route = self.path.split("?", 1)[0]
+        if route == "/api/health":
+            self._send_json(HTTPStatus.OK, handle_health())
+            return
+        if route == "/api/gold_list":
+            self._send_json(HTTPStatus.OK, handle_gold_list())
+            return
+        super().do_GET()
+
+    def do_POST(self) -> None:
+        route = self.path.split("?", 1)[0]
+        if route not in ("/api/extract", "/api/check", "/api/save_gold", "/api/compare"):
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"未知接口: {route}"})
+            return
+
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+            if length <= 0:
+                raise ValueError("请求体为空")
+            if length > MAX_UPLOAD_BYTES:
+                raise ValueError("上传文件总大小超过 80MB 上限")
+
+            body = self.rfile.read(length)
+            if route == "/api/save_gold":
+                payload = json.loads(body.decode("utf-8"))
+                self._send_json(HTTPStatus.OK, handle_save_gold_request(payload))
+                return
+
+            content_type = self.headers.get("Content-Type") or ""
+            fields, files = parse_multipart_form(content_type, body)
+
+            if route == "/api/extract":
+                data = handle_extract_request(fields, files)
+            elif route == "/api/compare":
+                data = handle_compare_request(fields, files)
+            else:
+                data = handle_check_request(fields, files)
+            self._send_json(HTTPStatus.OK, data)
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            # HTTP 顶层请求兜底：仅返回异常类型与安全摘要，绝不回显任何环境变量或密钥
+            self._send_json(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                {"error": f"服务端处理失败 ({type(exc).__name__}): {exc}"},
+            )
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="启动 bidcheck 本地 Web 服务（支持文件上传与实时核验）")
+    ap.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1）")
+    ap.add_argument("--port", type=int, default=8766, help="监听端口（默认 8766）")
+    args = ap.parse_args()
+
+    server = ThreadingHTTPServer((args.host, args.port), BidcheckHTTPHandler)
+    url = f"http://{args.host}:{args.port}"
+    print(f"🚀 bidcheck Web 服务已启动: {url}")
+    print(f"📂 静态目录: {WEB_DIR}")
+    print("💡 支持上传 .pdf / .docx：单传招标文件可「仅抽取条款」，双传可「开始核验」。按 Ctrl+C 停止。")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n👋 服务已停止。")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

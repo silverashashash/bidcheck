@@ -10,6 +10,7 @@ from docx import Document
 
 from bidcheck.llm import parse_json_object
 from bidcheck.parse import format_pages, parse_document, parse_docx, parse_pdf
+from bidcheck.parse.loader import _clean_cell
 
 
 def test_docx_preserves_reading_order_and_dedups_merged_cells(tmp_path: Path) -> None:
@@ -117,3 +118,15 @@ def test_unsupported_suffix_raises(tmp_path: Path) -> None:
 def test_parse_json_object_defensive() -> None:
     fenced = '好的，输出如下：\n```json\n{"verdict": "不满足", "reason": "超限价"}\n```\n请查收'
     assert parse_json_object(fenced) == {"verdict": "不满足", "reason": "超限价"}
+
+    # 验证输出在数组第二个元素中途截断时，能自动抢救前一个完整元素
+    truncated = '{"meta": {}, "requirements": [{"text": "完整条款1"}, {"text": "被截断的一半'
+    salvaged = parse_json_object(truncated)
+    assert len(salvaged["requirements"]) == 1
+    assert salvaged["requirements"][0]["text"] == "完整条款1"
+
+
+def test_pdf_cell_soft_wrap_healing_preserves_clause_breaks() -> None:
+    raw_pdf_cell = "内容不全或者关键\n字迹模糊无法辨认的。\n未提供加盖公章的\n报价明细表。"
+    healed = _clean_cell(raw_pdf_cell, merge_soft_wraps=True)
+    assert healed == "内容不全或者关键字迹模糊无法辨认的。 ↵ 未提供加盖公章的报价明细表。"

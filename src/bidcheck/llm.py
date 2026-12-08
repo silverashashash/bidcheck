@@ -47,7 +47,7 @@ class LLMResult:
 
 
 def parse_json_object(raw_text: str) -> dict:
-    """稳健解析模型返回的 JSON 对象（兼容 ```json 代码块与前后说明文字）。"""
+    """稳健解析模型返回的 JSON 对象（兼容 ```json 代码块、前后说明文字及末尾截断抢救）。"""
     text = raw_text.strip()
     if text.startswith("```"):
         parts = text.split("```", 2)
@@ -59,8 +59,31 @@ def parse_json_object(raw_text: str) -> dict:
         start = text.find("{")
         end = text.rfind("}")
         if start != -1 and end != -1 and end > start:
-            return json.loads(text[start : end + 1])
+            candidate = text[start : end + 1]
+            try:
+                return json.loads(candidate)
+            except json.JSONDecodeError:
+                salvaged = _salvage_truncated_array_json(text[start:])
+                if salvaged is not None:
+                    return salvaged
         raise ValueError("模型返回内容无法解析为 JSON:\n" + raw_text[:500]) from None
+
+
+def _salvage_truncated_array_json(fragment: str) -> dict | None:
+    """当 JSON 因 max_tokens 在数组元素中途截断时，回退到最后一个完整对象 `}` 并闭合 `]}`。"""
+    pos = len(fragment)
+    while True:
+        brace = fragment.rfind("}", 0, pos)
+        if brace == -1:
+            return None
+        for suffix in ("]}", "}]}", "}"):
+            try:
+                obj = json.loads(fragment[: brace + 1] + suffix)
+                if isinstance(obj, dict):
+                    return obj
+            except json.JSONDecodeError:
+                continue
+        pos = brace
 
 
 def _is_retriable(exc: Exception) -> bool:

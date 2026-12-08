@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>bidcheck · 核验项分类表</title>
+<style>
+  :root {
+    --bg:#f5f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb;
+    --brand:#2563eb; --brand-weak:#eff6ff;
+    --ok:#16a34a; --ok-bg:#ecfdf5; --warn:#d97706; --warn-bg:#fffbeb; --bad:#dc2626; --bad-bg:#fef2f2;
+    --purple:#7c3aed; --purple-bg:#f5f3ff;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { background:#0f172a; color:#fff; padding:12px 28px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header .logo { font-weight:700; font-size:18px; letter-spacing:.5px; }
+  header .logo span { color:#60a5fa; }
+  header .sub { color:#94a3b8; font-size:13px; }
+  .nav { display:flex; gap:4px; background:#1e293b; padding:3px; border-radius:8px; margin-left:8px; }
+  .nav a { color:#cbd5e1; text-decoration:none; font-size:13px; padding:5px 12px; border-radius:6px; transition:.15s; }
+  .nav a:hover { color:#fff; }
+  .nav a.active { background:#2563eb; color:#fff; font-weight:600; }
+  header .tag { margin-left:auto; font-size:12px; background:#1e293b; color:#93c5fd; padding:4px 10px; border-radius:999px; }
+
+  main { max-width:1240px; margin:0 auto; padding:22px 28px 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+  .stat .num { font-size:24px; font-weight:700; }
+  .stat .lbl { color:var(--muted); font-size:12px; margin-top:3px; }
+
+  .principles { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:16px; }
+  .p-box { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; font-size:13px; line-height:1.55; }
+  .p-box b { display:block; margin-bottom:4px; color:#0f172a; }
+  .p-box span { color:var(--muted); }
+
+  .toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .chip { padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:#fff; cursor:pointer; font-size:12px; transition:.15s; }
+  .chip:hover { border-color:#cbd5e1; }
+  .chip.on { background:#0f172a; color:#fff; border-color:#0f172a; }
+  .sep { width:1px; height:18px; background:var(--line); margin:0 2px; }
+  .spacer { flex:1; }
+  .search { padding:7px 12px; border:1px solid var(--line); border-radius:8px; width:240px; font-size:13px; }
+
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:12px; color:var(--muted); font-weight:600; padding:10px 12px; border-bottom:1px solid var(--line); background:#fafafa; white-space:nowrap; }
+  td { padding:13px 12px; border-bottom:1px solid #f1f5f9; vertical-align:top; line-height:1.55; }
+  tr:hover td { background:#f8fafc; }
+  .idx { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+  .cname { font-weight:600; color:#0f172a; }
+  .code { display:inline-block; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; color:var(--muted); background:#f3f4f6; padding:1px 6px; border-radius:4px; margin-top:3px; }
+  .grp { display:inline-block; font-size:12px; padding:2px 8px; border-radius:6px; background:#f1f5f9; color:#334155; white-space:nowrap; }
+  .dq-yes { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; background:var(--bad-bg); color:var(--bad); }
+  .dq-cond { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; background:var(--warn-bg); color:var(--warn); }
+  .mode { display:inline-block; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; white-space:nowrap; }
+  .m-rule { background:var(--ok-bg); color:var(--ok); }
+  .m-hybrid { background:var(--brand-weak); color:var(--brand); }
+  .m-llm { background:var(--purple-bg); color:var(--purple); }
+  .cues { margin-top:5px; font-size:12px; color:var(--muted); }
+  .cues b { font-weight:500; color:#475569; }
+  .note { font-size:12.5px; color:#475569; }
+  footer { text-align:center; color:var(--muted); font-size:12px; margin-top:26px; }
+
+  @media (max-width:980px) {
+    .grid4 { grid-template-columns:repeat(2,1fr); }
+    .principles { grid-template-columns:1fr; }
+    header .sub { display:none; }
+    .table-wrap { overflow-x:auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">bid<span>check</span></div>
+  <nav class="nav">
+    <a href="./index.html">核验演示</a>
+    <a href="./compare.html">横向对比</a>
+    <a href="./categories.html" class="active">核验分类表</a>
+    <a href="./progress.html">项目进度表</a>
+  </nav>
+  <span class="sub">W1 定稿分类体系 · 规则与大模型职责边界单一真值</span>
+  <span class="tag">代码真值：src/bidcheck/taxonomy.py</span>
+</header>
+
+<main>
+  <div class="grid4">
+    <div class="card stat"><div class="num">18 + 1 类</div><div class="lbl">四大评审维度 · 18 核心类 + 1 兜底类</div></div>
+    <div class="card stat"><div class="num" style="color:var(--ok)">5 类</div><div class="lbl">纯规则引擎（rule · 金额/天数/算术零幻觉）</div></div>
+    <div class="card stat"><div class="num" style="color:var(--brand)">7 类</div><div class="lbl">规则 + LLM 协同（rule+llm · 阈值+语义）</div></div>
+    <div class="card stat"><div class="num" style="color:var(--purple)">6 + 1 类</div><div class="lbl">纯语义审查（llm · 承诺/授权链/完整性）</div></div>
+  </div>
+
+  <div class="principles">
+    <div class="p-box">
+      <b>① 只抽合规边界，剔除打分项</b>
+      <span>综合评分法中的「主观打分项 / 加分业绩」不属于满足与否的合规红线，抽取阶段显式过滤，防止下游误报。</span>
+    </div>
+    <div class="p-box">
+      <b>② 算术归规则，语义归模型</b>
+      <span>凡涉及最高限价、大小写勾稽、有效期、工期、质保期、证书到期日等数值与日期比较，优先由确定性规则计算。</span>
+    </div>
+    <div class="p-box">
+      <b>③ 诚实声明纯文本图像边界</b>
+      <span>实体红章真伪与手写笔迹无法仅凭解析文本确认；系统核验落款文字与授权委托链条，缺图像证据时提示人工复核。</span>
+    </div>
+  </div>
+
+  <section class="card" style="padding:16px 0 0; overflow:hidden">
+    <div class="toolbar" style="padding:0 18px">
+      <span class="chip on" data-k="all">全部 (19)</span>
+      <span class="sep"></span>
+      <span class="chip" data-k="g:商务与报价">商务与报价 (7)</span>
+      <span class="chip" data-k="g:主体资格与信誉">主体资格与信誉 (7)</span>
+      <span class="chip" data-k="g:人员配置">人员配置 (1)</span>
+      <span class="chip" data-k="g:形式与技术响应">形式与技术响应 (4)</span>
+      <span class="sep"></span>
+      <span class="chip" data-k="m:rule">rule (5)</span>
+      <span class="chip" data-k="m:rule+llm">rule+llm (7)</span>
+      <span class="chip" data-k="m:llm">llm (7)</span>
+      <div class="spacer"></div>
+      <input class="search" id="q" placeholder="搜索类别 / 编码 / 线索词…" />
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:44px">#</th>
+            <th style="width:175px">标准类别名 / 编码</th>
+            <th style="width:120px">所属维度</th>
+            <th style="width:86px">默认废标</th>
+            <th style="width:96px">核验分工</th>
+            <th>核验定义与招标常见线索词</th>
+            <th style="width:270px">工程实现与边界说明</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>说明：「视原文*」表示常规情况可澄清或按大写修正，若招标文件原文明示为 ★ 条款或否决情形，抽取模块自动将 <code>is_disqualifying</code> 置为 <code>true</code>。</footer>
+</main>
+
+<script>
+const TAXONOMY = [
+  { idx:"1", code:"price_cap", name:"报价限价", group:"商务与报价", dq:true, mode:"rule",
+    def:"投标总报价、分项限价或单价不得超过最高投标限价（拦标价/预算控制价），且报价唯一。",
+    cues:"最高投标限价、拦标价、采购预算、控制价、唯一有效报价、超过最高限价的其投标将被否决",
+    notes:"规则引擎提取金额统一换算为「元」后比对上限，并检查开标一览表与投标函是否存在多个矛盾总价。" },
+  { idx:"2", code:"price_consistency", name:"报价算术与大小写", group:"商务与报价", dq:false, mode:"rule",
+    def:"投标函大写金额与小写金额一致，开标一览表总价与分项报价表/工程量清单合价勾稽一致，无漏报负值。",
+    cues:"大写金额与小写金额不一致、算术错误修正、分项报价合计、单价与合价",
+    notes:"法定规则通常以大写为准修正；若招标明示拒绝修正或修正后超限价则触发否决。" },
+  { idx:"3", code:"bid_validity", name:"投标有效期", group:"商务与报价", dq:true, mode:"rule",
+    def:"投标文件承诺的投标有效期不少于招标文件规定的日历天数或截止日期。",
+    cues:"投标有效期、自投标截止之日起、不少于90日历天、有效期不足",
+    notes:"提取承诺天数或起止日期，与招标要求下限直接做数值/日期比对。" },
+  { idx:"4", code:"bid_bond", name:"投标保证金", group:"商务与报价", dq:true, mode:"rule+llm",
+    def:"按规定金额、允许形式（转账/银行保函/电子保函）、基本户来源及截止时间提交投标保证金。",
+    cues:"投标保证金、基本账户转出、银行保函、担保机构、保证金有效期",
+    notes:"金额与保函有效期走规则比对；保函受益人、基本户一致性与凭证要素由 LLM 核验。" },
+  { idx:"5", code:"schedule", name:"工期与交货期", group:"商务与报价", dq:true, mode:"rule",
+    def:"承诺的施工工期、货物交货期或服务期限满足且不超过招标文件要求。",
+    cues:"计划工期、交货期、服务期限、完工日期、日历天、不得超过",
+    notes:"统一折算日历天或比对最晚交付日期，承诺值 > 规定上限判为「不满足」。" },
+  { idx:"6", code:"warranty", name:"质保与缺陷责任期", group:"商务与报价", dq:true, mode:"rule",
+    def:"承诺的质量保证期、缺陷责任期或免费运维期不低于招标文件规定下限。",
+    cues:"质量保证期、质保期、缺陷责任期、免费维保期、个月、年",
+    notes:"统一折算为月数比对，承诺值 < 规定下限判为「不满足」。" },
+  { idx:"7", code:"payment_terms", name:"付款与结算响应", group:"商务与报价", dq:false, mode:"llm",
+    def:"对付款节点、结算方式、税率发票、履约担保等商务条款实质性响应，无附加先决条件或负偏离。",
+    cues:"付款方式、结算办法、增值税专用发票、履约保证金、商务条款偏离",
+    notes:"若招标文件将付款条件标为实质性/★条款，抽取时 is_disqualifying 自动置为 true。" },
+  { idx:"8", code:"entity_license", name:"营业执照与主体资格", group:"主体资格与信誉", dq:true, mode:"rule+llm",
+    def:"具备独立法人或其他组织资格、有效营业执照（统一社会信用代码）及基本存款账户信息。",
+    cues:"独立法人、营业执照、统一社会信用代码、事业单位法人证书、有效期内",
+    notes:"证照有效期与开标日比对走规则；主体名称一致性与经营资格语义走 LLM。" },
+  { idx:"9", code:"qualification_cert", name:"资质与许可证书", group:"主体资格与信誉", dq:true, mode:"rule+llm",
+    def:"具备国家或行业规定的企业资质等级、安全生产许可证、生产/经营许可、3C 或权威检测认证。",
+    cues:"施工总承包、专业承包、资质等级、安全生产许可证、制造许可证、强制性认证",
+    notes:"证书有效期走规则；资质专业类别、等级高低（壹级≥贰级≥叁级）由词典+LLM 协同判断。" },
+  { idx:"10", code:"financial_status", name:"财务要求", group:"主体资格与信誉", dq:true, mode:"rule+llm",
+    def:"提供规定年度经会计师事务所审计的财务报告，或满足净资产、资产负债率、营运资金等财务门槛。",
+    cues:"经审计的财务报告、资产负债表、利润表、现金流量表、财务状况良好、净资产",
+    notes:"审计报告覆盖年份完整性与数值门槛走规则；审计意见类型与成立不足年限说明走 LLM。" },
+  { idx:"11", code:"past_performance", name:"类似业绩", group:"主体资格与信誉", dq:true, mode:"rule+llm",
+    def:"满足规定时间窗口内的类似项目业绩数量、单项规模/金额要求，并附齐合同、中标通知书或验收证明。",
+    cues:"近三年、类似业绩、单项合同金额、中标通知书、合同协议书、竣工验收报告",
+    notes:"仅抽资格门槛业绩（加分业绩不抽）；时间窗口、金额与份数走规则，标的相似度与附件齐全性走 LLM。" },
+  { idx:"12", code:"credit_standing", name:"信誉与无重大违法", group:"主体资格与信誉", dq:true, mode:"llm",
+    def:"未被列入失信被执行人、重大税收违法、政府采购严重违法失信名单，无骗取中标或严重违约记录并附声明。",
+    cues:"信用中国、中国政府采购网、失信被执行人、重大违法记录、行贿犯罪、投标资格被暂停",
+    notes:"核验信用查询截图文本/网页记录与无重大违法书面声明是否齐全且无负面记录。" },
+  { idx:"13", code:"consortium_subcontract", name:"联合体与分包限制", group:"主体资格与信誉", dq:true, mode:"llm",
+    def:"符合是否接受联合体投标的规定（若接受须附联合体协议书并明确牵头人及分工），遵守主体工程禁止分包/转包要求。",
+    cues:"本次招标不接受联合体、联合体协议书、牵头人、分包、转包",
+    notes:"检查投标主体形态是否违反联合体禁令，或拟分包内容是否触碰关键工作禁令。" },
+  { idx:"14", code:"conflict_integrity", name:"关联关系与廉洁承诺", group:"主体资格与信誉", dq:true, mode:"llm",
+    def:"单位负责人为同一人或存在控股/管理关系的不同单位不得同标段投标声明，与招标人/监理无利害关系及反串标廉洁承诺。",
+    cues:"单位负责人为同一人、控股、管理关系、利害关系、不串通投标、廉洁承诺书",
+    notes:"单份投标文件内重点核验关联关系披露表与独立投标/廉洁承诺函是否按要求签署响应。" },
+  { idx:"15", code:"key_personnel", name:"项目经理与关键人员", group:"人员配置", dq:true, mode:"rule+llm",
+    def:"拟派项目经理/项目负责人及技术负责人的注册执业资格、安全考核 B 证、职称、社保证明与无在建项目承诺。",
+    cues:"项目经理、项目负责人、注册建造师、安全生产考核合格证书、B证、无在建、社保证明",
+    notes:"注册证/B证有效期与社保缴纳月数走规则；专业等级匹配及无在建承诺走 LLM。" },
+  { idx:"16", code:"signature_authorization", name:"签章与授权委托", group:"形式与技术响应", dq:true, mode:"llm",
+    def:"投标函、开标一览表等规定位置由法定代表人或委托代理人签字并加盖单位公章；授权签署须附有效法定代表人身份证明及授权委托书。",
+    cues:"法定代表人或其委托代理人、签字、加盖单位公章、法定代表人身份证明、授权委托书",
+    notes:"纯文本仅核验落款姓名、授权委托链条及委托期限；实体章与手写签名真伪提示人工复核原件图像。" },
+  { idx:"17", code:"star_technical", name:"★号实质性技术条款", group:"形式与技术响应", dq:true, mode:"rule+llm",
+    def:"技术规范书中带 ★ / * / ▲ 等实质性标记或明确不可负偏离的关键技术指标、性能参数、强制标准及权威检测报告要求。",
+    cues:"★、*、实质性要求、负偏离将被否决、国家强制性标准、检测报告、≥、≤",
+    notes:"含明确数值上下限的指标辅助规则比对；复杂技术语义走 LLM，重点识别偏离表「假无偏离、真负偏离」。" },
+  { idx:"18", code:"deviation_completeness", name:"偏离表与承诺函完整性", group:"形式与技术响应", dq:true, mode:"llm",
+    def:"投标函、开标一览表、技术/商务偏离表及招标文件点名要求的各类专项承诺书齐全，格式合规且无附条件保留。",
+    cues:"投标文件格式、技术偏离表、商务偏离表、承诺书、未按规定格式填写、附有招标人不能接受的条件",
+    notes:"核验核心组成文件是否缺失、偏离表是否漏项或前后自相矛盾。" },
+  { idx:"+1", code:"other_substantive", name:"其他实质性条款（兜底）", group:"形式与技术响应", dq:true, mode:"llm",
+    def:"不属于上述 18 类但招标文件明确规定不满足将导致废标/否决或必须实质性响应的特殊要求（如样品递交、踏勘回执、保密或信创名录要求）。",
+    cues:"否决其投标、作废标处理、实质性响应、样品、现场踏勘、保密协议",
+    notes:"兜底类别，防止罕见行业特定否决项在结构化抽取时被丢弃或强行归入错误类别。" }
+];
+
+let curFilter = "all", query = "";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function modeBadge(m) {
+  const cls = m === "rule" ? "m-rule" : m === "rule+llm" ? "m-hybrid" : "m-llm";
+  return `<span class="mode ${cls}">${esc(m)}</span>`;
+}
+
+function render() {
+  const q = query.trim().toLowerCase();
+  const rows = TAXONOMY.filter(c => {
+    if (curFilter.startsWith("g:") && c.group !== curFilter.slice(2)) return false;
+    if (curFilter.startsWith("m:") && c.mode !== curFilter.slice(2)) return false;
+    if (q && !(c.name + c.code + c.group + c.def + c.cues + c.notes).toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  $("#tbody").innerHTML = rows.map(c => `
+    <tr>
+      <td class="idx">${esc(c.idx)}</td>
+      <td><div class="cname">${esc(c.name)}</div><span class="code">${esc(c.code)}</span></td>
+      <td><span class="grp">${esc(c.group)}</span></td>
+      <td>${c.dq ? '<span class="dq-yes">否决项</span>' : '<span class="dq-cond">视原文*</span>'}</td>
+      <td>${modeBadge(c.mode)}</td>
+      <td>${esc(c.def)}<div class="cues"><b>常见线索词：</b>${esc(c.cues)}</div></td>
+      <td class="note">${esc(c.notes)}</td>
+    </tr>
+  `).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:32px">未找到匹配的核验类别</td></tr>`;
+}
+
+document.querySelectorAll(".chip").forEach(el => el.onclick = () => {
+  document.querySelectorAll(".chip").forEach(x => x.classList.remove("on"));
+  el.classList.add("on");
+  curFilter = el.dataset.k;
+  render();
+});
+$("#q").oninput = e => { query = e.target.value; render(); };
+render();
+</script>
+</body>
+</html>
