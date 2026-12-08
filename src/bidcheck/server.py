@@ -22,6 +22,7 @@ from email.policy import default as email_default_policy
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from bidcheck.extract import extract_from_pages
 from bidcheck.gold import (
@@ -38,6 +39,7 @@ from bidcheck.taxonomy import ALL_CATEGORIES, normalize_category
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WEB_DIR = REPO_ROOT / "web"
 LABELS_DIR = REPO_ROOT / "data" / "labels"
+RAW_DIR = REPO_ROOT / "data" / "raw"
 MAX_UPLOAD_BYTES = 80 * 1024 * 1024  # 80 MB
 _SAFE_DOC_ID_RE = re.compile(r"[^A-Za-z0-9_\-\u4e00-\u9fff]+")
 
@@ -143,6 +145,37 @@ def handle_gold_list(*, labels_dir: Path | None = None) -> dict:
             except (OSError, ValueError):
                 continue
     return {"files": files_out}
+
+
+def handle_gold_detail(
+    name: str,
+    *,
+    labels_dir: Path | None = None,
+    raw_dir: Path | None = None,
+) -> dict:
+    """读取单个真值/候选 JSON 详情；若 data/raw/ 下存在同名源标书则自动附上分页原文供对照。"""
+    safe_name = Path(name).name
+    if not safe_name.endswith(".json"):
+        raise ValueError("仅支持读取 .json 文件")
+    d = labels_dir or LABELS_DIR
+    target = d / safe_name
+    if not target.is_file():
+        raise ValueError(f"文件不存在: {safe_name}")
+
+    data = json.loads(target.read_text(encoding="utf-8"))
+    pages_map: dict[str, str] = {}
+    src_name = str(data.get("source_file") or "").strip() if isinstance(data, dict) else ""
+    r_dir = raw_dir or RAW_DIR
+    if src_name and r_dir.is_dir():
+        matched_src = next((p for p in r_dir.rglob(Path(src_name).name) if p.is_file()), None)
+        if matched_src is not None:
+            try:
+                parsed = parse_document(matched_src, doc_id="T")
+                pages_map = {str(pg.page_no): pg.text for pg in parsed}
+            except (OSError, ValueError):
+                pages_map = {}
+
+    return {"file_name": safe_name, "data": data, "pages": pages_map}
 
 
 def handle_save_gold_request(payload: dict, *, labels_dir: Path | None = None) -> dict:
@@ -590,12 +623,21 @@ class BidcheckHTTPHandler(SimpleHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self) -> None:
-        route = self.path.split("?", 1)[0]
+        parsed_url = urlparse(self.path)
+        route = parsed_url.path
         if route == "/api/health":
             self._send_json(HTTPStatus.OK, handle_health())
             return
         if route == "/api/gold_list":
             self._send_json(HTTPStatus.OK, handle_gold_list())
+            return
+        if route == "/api/gold_detail":
+            qs = parse_qs(parsed_url.query)
+            fname = (qs.get("name") or [""])[0]
+            try:
+                self._send_json(HTTPStatus.OK, handle_gold_detail(fname))
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
         super().do_GET()
 

@@ -17,6 +17,7 @@ from bidcheck.server import (
     handle_check_request,
     handle_compare_request,
     handle_extract_request,
+    handle_gold_detail,
     handle_save_gold_request,
     parse_multipart_form,
 )
@@ -216,6 +217,17 @@ def test_handle_save_gold_request(tmp_path: Path) -> None:
     saved = json.loads((tmp_path / "T02_施工测试_gold.json").read_text(encoding="utf-8"))
     assert saved["requirements"][0]["category"] == "报价限价"
     assert saved["requirements"][1]["adopted"] is False
+
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    (raw_dir / "sample_sggk.docx").write_bytes(
+        _make_docx_bytes(["第一页：投标报价超过最高投标限价的否决其投标。"])
+    )
+    detail = handle_gold_detail(
+        "../T02_施工测试_gold.json", labels_dir=tmp_path, raw_dir=raw_dir
+    )
+    assert detail["file_name"] == "T02_施工测试_gold.json"
+    assert "最高投标限价" in detail["pages"]["1"]
 
 
 def test_handle_compare_extract_and_check_disagreement(tmp_path: Path) -> None:

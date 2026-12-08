@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>bidcheck · 真值查看器</title>
+<style>
+  :root {
+    --bg:#f5f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb;
+    --brand:#2563eb; --brand-weak:#eff6ff;
+    --pass:#16a34a; --pass-bg:#ecfdf5; --fail:#dc2626; --fail-bg:#fef2f2;
+    --unk:#d97706; --unk-bg:#fffbeb; --radius:12px;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { background:#0f172a; color:#fff; padding:12px 28px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header .logo { font-weight:700; font-size:18px; letter-spacing:.5px; }
+  header .logo span { color:#60a5fa; }
+  header .sub { color:#94a3b8; font-size:13px; }
+  .nav { display:flex; gap:4px; background:#1e293b; padding:3px; border-radius:8px; margin-left:8px; }
+  .nav a { color:#cbd5e1; text-decoration:none; font-size:13px; padding:5px 12px; border-radius:6px; transition:.15s; white-space:nowrap; }
+  .nav a:hover { color:#fff; }
+  .nav a.active { background:#2563eb; color:#fff; font-weight:600; }
+  header .tag { margin-left:auto; font-size:12px; background:#1e293b; color:#fbbf24; padding:4px 10px; border-radius:999px; }
+  header .tag.online { background:#064e3b; color:#6ee7b7; }
+
+  main { max-width:1320px; margin:0 auto; padding:22px 28px 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:18px 20px; margin-bottom:16px; }
+  .loader-bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  select, input[type="text"], textarea { border:1px solid var(--line); border-radius:8px; padding:7px 10px; font:inherit; font-size:13px; background:#fff; }
+  .drop-mini { flex:1; min-width:240px; border:1.5px dashed #cbd5e1; border-radius:8px; padding:8px 14px; text-align:center; color:var(--muted); font-size:12.5px; cursor:pointer; background:#fafbfd; transition:.15s; }
+  .drop-mini:hover, .drop-mini.drag { border-color:var(--brand); background:var(--brand-weak); color:var(--brand); }
+
+  .btn { padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; font-size:13px; transition:.15s; white-space:nowrap; }
+  .btn:hover:not(:disabled) { background:#f3f4f6; }
+  .btn.primary { background:var(--brand); color:#fff; border-color:var(--brand); font-weight:600; }
+  .btn.primary:hover:not(:disabled) { background:#1d4ed8; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+
+  .stats { display:grid; grid-template-columns:repeat(5, 1fr); gap:12px; margin-bottom:16px; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; }
+  .stat .num { font-size:23px; font-weight:700; }
+  .stat .lbl { color:var(--muted); font-size:12px; margin-top:2px; }
+
+  .toolbar { display:flex; align-items:center; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+  .chip { padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:#fff; cursor:pointer; font-size:12px; }
+  .chip.on { background:#0f172a; color:#fff; border-color:#0f172a; }
+  .spacer { flex:1; }
+
+  .layout { display:grid; grid-template-columns:1fr 440px; gap:16px; align-items:start; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:12px; color:var(--muted); font-weight:600; padding:10px 12px; border-bottom:1px solid var(--line); background:#fafafa; }
+  td { padding:11px 12px; border-bottom:1px solid #f1f5f9; vertical-align:top; line-height:1.5; }
+  tr.row { cursor:pointer; }
+  tr.row:hover td { background:#f8fafc; }
+  tr.row.sel td { background:var(--brand-weak); }
+  tr.row.rej td { opacity:.55; }
+  tr.row.rej .clause-txt { text-decoration:line-through; }
+
+  .badge { display:inline-block; padding:2px 8px; border-radius:6px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .b-yes { background:var(--pass-bg); color:var(--pass); }
+  .b-no { background:#f3f4f6; color:#6b7280; }
+  .dq { display:inline-block; margin-top:3px; font-size:11px; color:#fff; background:var(--fail); padding:1px 6px; border-radius:4px; }
+  .note-tag { margin-top:4px; font-size:12px; color:var(--unk); background:var(--unk-bg); display:inline-block; padding:1px 7px; border-radius:4px; }
+
+  .detail { position:sticky; top:16px; }
+  .kv { margin-bottom:12px; }
+  .kv .k { font-size:12px; color:var(--muted); margin-bottom:4px; }
+  .page { border:1px solid var(--line); border-radius:8px; background:#fffef8; padding:12px; font-family:"Songti SC","SimSun",serif; line-height:1.85; font-size:12.5px; max-height:280px; overflow:auto; white-space:pre-wrap; }
+  mark { background:#fde68a; padding:1px 2px; border-radius:2px; }
+  @media (max-width:1020px) { .layout { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">bid<span>check</span></div>
+  <nav class="nav">
+    <a href="./index.html">核验演示</a>
+    <a href="./compare.html">横向对比</a>
+    <a href="./categories.html">核验分类表</a>
+    <a href="./labels.html" class="active">真值查看器</a>
+    <a href="./progress.html">项目进度表</a>
+  </nav>
+  <div class="sub">浏览、筛选、编辑与导出 data/labels/ 真值 JSON（亦支持直接拖入任意本地 JSON）</div>
+  <div class="tag" id="modeTag">检测服务连接中…</div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="loader-bar">
+      <b style="font-size:13.5px">仓库真值库：</b>
+      <select id="repoSelect" style="min-width:260px">
+        <option value="">-- 选择 data/labels/ 下的文件 --</option>
+      </select>
+      <div class="drop-mini" id="dropJson">
+        📂 或者将任意真值 / 抽取结果 <code>.json</code> 文件拖拽到此处（点击也可选择，离线可用）
+        <input type="file" accept=".json" hidden />
+      </div>
+      <button class="btn" id="btnAdd" disabled>+ 新增条款</button>
+      <button class="btn primary" id="btnSaveRepo" disabled>💾 保存回仓库</button>
+      <button class="btn" id="btnDownload" disabled>导出 JSON</button>
+    </div>
+  </section>
+
+  <div id="emptyHint" class="card" style="text-align:center;color:var(--muted);padding:48px 20px">
+    正在加载 <code>data/labels/</code> 真值文件列表… 若未启动后端服务，可直接将 <code>data/labels/T02_gold.json</code> 拖入上方虚线框查看。
+  </div>
+
+  <section id="workspace" style="display:none">
+    <div class="stats" id="stats"></div>
+    <div class="layout">
+      <div class="card" style="padding:14px 0 0; overflow:hidden; margin-bottom:0">
+        <div class="toolbar" style="padding:0 14px">
+          <span class="chip on" data-f="all">全部</span>
+          <span class="chip" data-f="yes">✓ 已采纳</span>
+          <span class="chip" data-f="no">✕ 已剔除</span>
+          <span class="chip" data-f="dq">仅否决项</span>
+          <select id="catFilter" style="max-width:170px"><option value="">全部类别</option></select>
+          <div class="spacer"></div>
+          <input type="text" id="q" placeholder="搜索条款 / 备注 / 章节…" style="width:200px" />
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th style="width:72px">编号</th><th style="width:82px">状态</th><th style="width:135px">类别</th><th>条款原文与核对备注</th></tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card detail" id="detail" style="margin-bottom:0"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const DEFAULT_CATS = [
+  "报价限价","报价算术与大小写","投标有效期","投标保证金","工期与交货期","质保与缺陷责任期","付款与结算响应",
+  "营业执照与主体资格","资质与许可证书","财务要求","类似业绩","信誉与无重大违法","联合体与分包限制","关联关系与廉洁承诺",
+  "项目经理与关键人员","签章与授权委托","★号实质性技术条款","偏离表与承诺函完整性","其他实质性条款"
+];
+
+const state = { online: false, fileName: "", doc: null, pages: {}, filter: "all", cat: "", q: "", sel: null, dirty: false };
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+
+/* 兼容 bidcheck 三种 JSON 及旧项目 废标条款.json 结构 */
+function normalizeLoadedJson(raw, fname) {
+  if (Array.isArray(raw?.条款)) {
+    // 兼容旧项目 ai-tender-project 金标准格式
+    return {
+      doc_id: raw.文档 || fname.replace(/\.json$/i, ""),
+      source_file: raw.文档 || "",
+      verified_at: raw.定稿时间 || "",
+      requirements: raw.条款.map((it, i) => ({
+        req_id: `R${String(i + 1).padStart(2, "0")}`,
+        adopted: it.采纳 !== false,
+        category: raw.类别 || "其他实质性条款",
+        text: it.条款内容 || it.要求内容 || "",
+        is_disqualifying: true,
+        source_page: 1,
+        section: it.原文位置 || "",
+        note: it.备注 || ""
+      }))
+    };
+  }
+  const list = Array.isArray(raw) ? raw : (raw.requirements || []);
+  return {
+    doc_id: raw.doc_id || fname.replace(/(_gold|_draft|_candidate)?\.json$/i, ""),
+    source_file: raw.source_file || "",
+    verified_at: raw.verified_at || "",
+    requirements: list.map((r, i) => ({
+      req_id: r.req_id || `R${String(i + 1).padStart(2, "0")}`,
+      adopted: r.adopted !== false,
+      category: r.category || "其他实质性条款",
+      text: r.text || "",
+      is_disqualifying: r.is_disqualifying !== false,
+      source_page: +(r.source_page || 1),
+      section: r.section || "",
+      note: r.note || r.review_hint || "",
+      sources: r.sources || []
+    }))
+  };
+}
+
+(async function init() {
+  try {
+    const h = await (await fetch("/api/health", { cache: "no-store" })).json();
+    state.online = Boolean(h.ok);
+    $("#modeTag").textContent = "🟢 在线模式 · 可直接读写仓库真值并对照原标书";
+    $("#modeTag").classList.add("online");
+    const gl = await (await fetch("/api/gold_list", { cache: "no-store" })).json();
+    const files = gl.files || [];
+    files.forEach(f => {
+      const opt = document.createElement("option");
+      opt.value = f.name;
+      opt.textContent = `${f.verified ? "★ [定稿真值] " : "[候选初稿] "}${f.name}（采纳 ${f.count} 条）`;
+      $("#repoSelect").appendChild(opt);
+    });
+    if (files.length) {
+      $("#repoSelect").value = files[0].name;
+      await loadFromRepo(files[0].name);
+    } else {
+      $("#emptyHint").textContent = "data/labels/ 下暂无 JSON 文件，可先去「核验演示」抽取保存或拖入本地 JSON。";
+    }
+  } catch {
+    state.online = false;
+    $("#modeTag").textContent = "🟡 离线查看模式 · 支持拖入本地 JSON 浏览导出";
+    $("#emptyHint").innerHTML = "当前未连接后端服务。请点击上方虚线框，或直接将 <code>data/labels/T02_gold.json</code> 拖入页面查看！";
+  }
+})();
+
+async function loadFromRepo(name) {
+  if (!name) return;
+  const resp = await fetch(`/api/gold_detail?name=${encodeURIComponent(name)}`, { cache: "no-store" });
+  const res = await resp.json();
+  if (!resp.ok) { alert(res.error || "读取失败"); return; }
+  mountDoc(name, normalizeLoadedJson(res.data, name), res.pages || {});
+}
+
+$("#repoSelect").onchange = e => e.target.value && loadFromRepo(e.target.value);
+
+/* 本地拖拽 JSON */
+const drop = $("#dropJson"), fInput = $("#dropJson input");
+drop.onclick = () => fInput.click();
+fInput.onchange = () => fInput.files[0] && readLocalFile(fInput.files[0]);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("drag"); };
+drop.ondragleave = () => drop.classList.remove("drag");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("drag"); e.dataTransfer.files[0] && readLocalFile(e.dataTransfer.files[0]); };
+
+async function readLocalFile(file) {
+  try {
+    const raw = JSON.parse(await file.text());
+    $("#repoSelect").value = "";
+    mountDoc(file.name, normalizeLoadedJson(raw, file.name), {});
+  } catch (err) {
+    alert("JSON 解析失败：" + err.message);
+  }
+}
+
+function mountDoc(fname, doc, pages) {
+  state.fileName = fname;
+  state.doc = doc;
+  state.pages = pages;
+  state.dirty = false;
+  state.sel = doc.requirements[0]?.req_id || null;
+  $("#emptyHint").style.display = "none";
+  $("#workspace").style.display = "block";
+  $("#btnAdd").disabled = false;
+  $("#btnDownload").disabled = false;
+  $("#btnSaveRepo").disabled = !state.online;
+  rebuildCatOptions();
+  render();
+}
+
+function rebuildCatOptions() {
+  const cats = [...new Set([...DEFAULT_CATS, ...state.doc.requirements.map(r => r.category)])];
+  $("#catFilter").innerHTML = `<option value="">全部类别 (${cats.length})</option>` +
+    cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  $("#catFilter").value = state.cat;
+}
+
+function render() {
+  const all = state.doc.requirements;
+  const kept = all.filter(r => r.adopted);
+  const rej = all.length - kept.length;
+  const dq = kept.filter(r => r.is_disqualifying).length;
+  const catCnt = new Set(kept.map(r => r.category)).size;
+  const hasPages = Object.keys(state.pages).length > 0;
+
+  $("#stats").innerHTML = `
+    <div class="stat"><div class="num">${esc(state.doc.doc_id)}</div><div class="lbl" title="${esc(state.doc.source_file)}">${esc(state.fileName)}${state.dirty ? " · 未保存*" : ""}</div></div>
+    <div class="stat"><div class="num" style="color:var(--pass)">${kept.length}</div><div class="lbl">✓ 已采纳真值（总计 ${all.length} 条）</div></div>
+    <div class="stat"><div class="num" style="color:var(--muted)">${rej}</div><div class="lbl">✕ 已剔除（路标/重复/不适用）</div></div>
+    <div class="stat"><div class="num" style="color:var(--fail)">${dq}</div><div class="lbl">否决项 · 一般项 ${kept.length - dq}</div></div>
+    <div class="stat"><div class="num">${catCnt} 类</div><div class="lbl">${hasPages ? `已关联原标书 (${Object.keys(state.pages).length} 页)` : "仅 JSON 文本视图"}</div></div>`;
+
+  const q = state.q.trim().toLowerCase();
+  const rows = all.filter(r => {
+    if (state.filter === "yes" && !r.adopted) return false;
+    if (state.filter === "no" && r.adopted) return false;
+    if (state.filter === "dq" && (!r.adopted || !r.is_disqualifying)) return false;
+    if (state.cat && r.category !== state.cat) return false;
+    if (q && !(r.req_id + r.text + r.category + r.section + r.note).toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  $("#tbody").innerHTML = rows.map(r => `
+    <tr class="row ${state.sel === r.req_id ? "sel" : ""} ${r.adopted ? "" : "rej"}" data-id="${r.req_id}">
+      <td style="font-family:monospace;font-size:12px;color:var(--muted)">${esc(r.req_id)}<br>P${r.source_page}</td>
+      <td>${r.adopted ? '<span class="badge b-yes">✓ 采纳</span>' : '<span class="badge b-no">✕ 剔除</span>'}</td>
+      <td style="font-size:12px;color:var(--muted)">${esc(r.category)}${r.is_disqualifying ? '<br><span class="dq">否决项</span>' : ""}</td>
+      <td>
+        <div class="clause-txt">${esc(r.text)}</div>
+        ${r.section ? `<div style="font-size:12px;color:var(--muted);margin-top:3px">章节：${esc(r.section)}</div>` : ""}
+        ${r.note ? `<div class="note-tag">备注：${esc(r.note)}</div>` : ""}
+      </td>
+    </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:32px">当前筛选条件下无条目</td></tr>`;
+
+  $$("#tbody tr.row").forEach(tr => tr.onclick = () => { state.sel = tr.dataset.id; render(); });
+  renderDetail();
+}
+
+function renderDetail() {
+  const cur = state.doc.requirements.find(r => r.req_id === state.sel);
+  if (!cur) { $("#detail").innerHTML = `<div style="color:var(--muted);text-align:center;padding:40px 10px">点击左侧任意条款查看或编辑详情</div>`; return; }
+
+  const catOpts = [...new Set([...DEFAULT_CATS, cur.category])].map(c => `<option value="${esc(c)}" ${c === cur.category ? "selected" : ""}>${esc(c)}</option>`).join("");
+  const rawPage = state.pages[String(cur.source_page)];
+  let pageHtml = "";
+  if (rawPage !== undefined) {
+    let txt = esc(rawPage);
+    const snippet = esc(cur.text.slice(0, 24));
+    if (snippet) txt = txt.split(snippet).join(`<mark>${snippet}</mark>`);
+    pageHtml = `<div class="kv"><div class="k">原标书第 ${cur.source_page} 页解析原文对照</div><div class="page">${txt}</div></div>`;
+  }
+
+  $("#detail").innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
+      <b>${esc(cur.req_id)}</b>
+      ${cur.adopted ? '<span class="badge b-yes">✓ 已采纳</span>' : '<span class="badge b-no">✕ 已剔除</span>'}
+      <button class="btn" style="margin-left:auto" id="dtToggleAdopt">${cur.adopted ? "✕ 改为剔除" : "✓ 恢复采纳"}</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 90px;gap:8px;margin-bottom:12px">
+      <div><div style="font-size:12px;color:var(--muted);margin-bottom:4px">所属 18+1 类别</div><select id="dtCat" style="width:100%">${catOpts}</select></div>
+      <div><div style="font-size:12px;color:var(--muted);margin-bottom:4px">起始页码</div><input type="text" id="dtPage" value="${cur.source_page}" style="width:100%" /></div>
+    </div>
+    <div class="kv">
+      <label style="font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">
+        <input type="checkbox" id="dtDq" ${cur.is_disqualifying ? "checked" : ""} /> 属于否决/实质性废标条款（不满足将导致废标）
+      </label>
+    </div>
+    <div class="kv">
+      <div class="k">条款原文</div>
+      <textarea id="dtText" style="width:100%;min-height:92px;line-height:1.55">${esc(cur.text)}</textarea>
+    </div>
+    <div class="kv">
+      <div class="k">原文章节 / 条目号</div>
+      <input type="text" id="dtSec" value="${esc(cur.section)}" style="width:100%" />
+    </div>
+    <div class="kv">
+      <div class="k">核对备注（如剔除原因、特殊适用条件）</div>
+      <input type="text" id="dtNote" value="${esc(cur.note)}" style="width:100%" placeholder="填写备注…" />
+    </div>
+    ${pageHtml}`;
+
+  $("#dtToggleAdopt").onclick = () => { cur.adopted = !cur.adopted; state.dirty = true; render(); };
+  $("#dtCat").onchange = e => { cur.category = e.target.value; state.dirty = true; render(); };
+  $("#dtPage").onchange = e => { cur.source_page = Math.max(1, +e.target.value || 1); state.dirty = true; render(); };
+  $("#dtDq").onchange = e => { cur.is_disqualifying = e.target.checked; state.dirty = true; render(); };
+  $("#dtText").onchange = e => { if (e.target.value.trim()) { cur.text = e.target.value.trim(); state.dirty = true; render(); } };
+  $("#dtSec").onchange = e => { cur.section = e.target.value.trim(); state.dirty = true; render(); };
+  $("#dtNote").onchange = e => { cur.note = e.target.value.trim(); state.dirty = true; render(); };
+}
+
+$$(".chip").forEach(c => c.onclick = () => {
+  $$(".chip").forEach(x => x.classList.remove("on"));
+  c.classList.add("on");
+  state.filter = c.dataset.f;
+  render();
+});
+$("#catFilter").onchange = e => { state.cat = e.target.value; render(); };
+$("#q").oninput = e => { state.q = e.target.value; render(); };
+
+$("#btnAdd").onclick = () => {
+  const newId = `R${String(state.doc.requirements.length + 1).padStart(2, "0")}`;
+  state.doc.requirements.push({
+    req_id: newId, adopted: true, category: "其他实质性条款",
+    text: "请在此输入新增真值条款原文…", is_disqualifying: true, source_page: 1, section: "人工补录", note: ""
+  });
+  state.sel = newId;
+  state.dirty = true;
+  render();
+};
+
+$("#btnSaveRepo").onclick = async () => {
+  const docId = prompt("保存为 data/labels/<编号>_gold.json，请确认编号：", state.doc.doc_id || "T02");
+  if (!docId) return;
+  const resp = await fetch("/api/save_gold", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ doc_id: docId.trim(), source_file: state.doc.source_file, requirements: state.doc.requirements })
+  });
+  const res = await resp.json();
+  if (!resp.ok) { alert("保存失败：" + (res.error || "")); return; }
+  state.dirty = false;
+  alert(`✅ 已保存至 ${res.saved_path}（采纳 ${res.adopted_count} 条，剔除 ${res.rejected_count} 条）`);
+  render();
+};
+
+$("#btnDownload").onclick = () => {
+  const out = {
+    ...state.doc,
+    adopted_count: state.doc.requirements.filter(r => r.adopted).length,
+    rejected_count: state.doc.requirements.filter(r => !r.adopted).length
+  };
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: state.fileName || "gold.json" });
+  a.click();
+};
+</script>
+</body>
+</html>
