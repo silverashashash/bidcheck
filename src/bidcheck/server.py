@@ -128,16 +128,18 @@ def handle_health() -> dict:
 
 
 def handle_gold_list(*, labels_dir: Path | None = None) -> dict:
-    """列出 data/labels/ 下可用于评测对比的真值/候选 JSON 文件。"""
+    """列出 data/labels/ 下可用于评测对比的真值/候选 JSON 文件（优先展示已核定 *_gold.json）。"""
     d = labels_dir or LABELS_DIR
     files_out: list[dict] = []
     if d.is_dir():
-        for p in sorted(d.glob("*.json")):
+        paths = sorted(d.glob("*.json"), key=lambda x: (not x.name.endswith("_gold.json"), x.name))
+        for p in paths:
             try:
                 data = json.loads(p.read_text(encoding="utf-8"))
                 reqs = data.get("requirements", []) if isinstance(data, dict) else []
                 kept = sum(1 for r in reqs if isinstance(r, dict) and r.get("adopted", True))
-                files_out.append({"name": p.name, "count": kept})
+                verified = bool(isinstance(data, dict) and data.get("verified_at")) or p.name.endswith("_gold.json")
+                files_out.append({"name": p.name, "count": kept, "verified": verified})
             except (OSError, ValueError):
                 continue
     return {"files": files_out}

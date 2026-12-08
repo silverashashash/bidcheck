@@ -286,7 +286,7 @@ function syncUI() {
     (gl.files || []).forEach(f => {
       const opt = document.createElement("option");
       opt.value = f.name;
-      opt.textContent = `${f.name}（${f.count} 条真值）`;
+      opt.textContent = `${f.verified ? "★ [定稿真值] " : "[未定稿初稿] "}${f.name}（${f.count} 条）`;
       $("#goldSelect").appendChild(opt);
     });
   } catch {
