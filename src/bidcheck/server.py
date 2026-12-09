@@ -40,6 +40,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 WEB_DIR = REPO_ROOT / "web"
 LABELS_DIR = REPO_ROOT / "data" / "labels"
 RAW_DIR = REPO_ROOT / "data" / "raw"
+PROGRESS_FILE = REPO_ROOT / "data" / "progress.json"
 MAX_UPLOAD_BYTES = 80 * 1024 * 1024  # 80 MB
 _SAFE_DOC_ID_RE = re.compile(r"[^A-Za-z0-9_\-\u4e00-\u9fff]+")
 
@@ -176,6 +177,36 @@ def handle_gold_detail(
                 pages_map = {}
 
     return {"file_name": safe_name, "data": data, "pages": pages_map}
+
+
+def handle_get_progress(*, progress_file: Path | None = None) -> dict:
+    """读取持久化在磁盘上的项目进度表状态（防止浏览器更换 origin/清理缓存丢失）。"""
+    pf = progress_file or PROGRESS_FILE
+    if not pf.is_file():
+        return {"exists": False, "state": None}
+    try:
+        data = json.loads(pf.read_text(encoding="utf-8"))
+        return {"exists": True, "state": data}
+    except (OSError, ValueError):
+        return {"exists": False, "state": None}
+
+
+def handle_save_progress(payload: dict, *, progress_file: Path | None = None) -> dict:
+    """将项目进度表状态实时落盘至 data/progress.json。"""
+    if not isinstance(payload, dict):
+        raise TypeError("进度数据必须为 JSON 对象")
+    pf = progress_file or PROGRESS_FILE
+    pf.parent.mkdir(parents=True, exist_ok=True)
+    clean_state = {
+        "done": dict(payload.get("done") or {}),
+        "hours": dict(payload.get("hours") or {}),
+        "notes": dict(payload.get("notes") or {}),
+        "logs": list(payload.get("logs") or []),
+        "zoom": str(payload.get("zoom") or "dev"),
+        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    pf.write_text(json.dumps(clean_state, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"ok": True, "saved_path": str(pf.name), "updated_at": clean_state["updated_at"]}
 
 
 def handle_save_gold_request(payload: dict, *, labels_dir: Path | None = None) -> dict:
@@ -639,11 +670,14 @@ class BidcheckHTTPHandler(SimpleHTTPRequestHandler):
             except ValueError as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
+        if route == "/api/progress":
+            self._send_json(HTTPStatus.OK, handle_get_progress())
+            return
         super().do_GET()
 
     def do_POST(self) -> None:
         route = self.path.split("?", 1)[0]
-        if route not in ("/api/extract", "/api/check", "/api/save_gold", "/api/compare"):
+        if route not in ("/api/extract", "/api/check", "/api/save_gold", "/api/compare", "/api/progress"):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"未知接口: {route}"})
             return
 
@@ -659,6 +693,10 @@ class BidcheckHTTPHandler(SimpleHTTPRequestHandler):
                 payload = json.loads(body.decode("utf-8"))
                 self._send_json(HTTPStatus.OK, handle_save_gold_request(payload))
                 return
+            if route == "/api/progress":
+                payload = json.loads(body.decode("utf-8"))
+                self._send_json(HTTPStatus.OK, handle_save_progress(payload))
+                return
 
             content_type = self.headers.get("Content-Type") or ""
             fields, files = parse_multipart_form(content_type, body)
@@ -670,7 +708,7 @@ class BidcheckHTTPHandler(SimpleHTTPRequestHandler):
             else:
                 data = handle_check_request(fields, files)
             self._send_json(HTTPStatus.OK, data)
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         except Exception as exc:  # noqa: BLE001
             # HTTP 顶层请求兜底：仅返回异常类型与安全摘要，绝不回显任何环境变量或密钥

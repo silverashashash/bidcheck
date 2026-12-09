@@ -8,15 +8,18 @@
 - **求职角色**：补齐“生产级 LLM 应用 + 定量评测闭环”核心作品集，支撑产业数字化、文档智能 / LLM 评测、ToB 解决方案 / FDE 三个方向。
 - **硬性止损线**：**2026-12-31 前必须跑出第一版端到端评测数字**；若届时未出数，立即砍范围，严禁继续扩充外围功能。
 
-## 2. 当前已完成进度（截至 2026-12-01）
+## 2. 当前已完成进度（截至 2026-12-09）
 
 - ✅ 工程骨架、`uv` 环境（Python 3.12）、`schema.py` 核心数据结构
-- ✅ `src/bidcheck/llm.py`：统一 OpenAI 兼容模型层（DeepSeek / 智谱 / Ollama），默认关思考、带 429/5xx 退避重试、截断告警与 `parse_json_object` 容错解析；`.env` 已配好 `DEEPSEEK_API_KEY`（默认，`deepseek-chat` 已实测连通）与 `ZHIPU_API_KEY`（Coding Plan 接口 `glm-4.5-air` 已实测连通，体验卡 2026-12-08 到期）
-- ✅ `src/bidcheck/parse/`：PDF（`pymupdf` 正文块与线框表格按坐标交错）+ Word（`python-docx` 段落与表格原序提取、横向合并单元格去重、单元格内多行条款 `↵` 保留、分页符与字符预算切逻辑页）
+- ✅ `src/bidcheck/llm.py`：统一 OpenAI 兼容模型层（DeepSeek / 智谱 / Ollama），默认关思考、带 429/5xx 退避重试、截断告警与 `parse_json_object`（含截断数组抢救）容错解析
+- ✅ `src/bidcheck/parse/`：PDF（`pymupdf` 正文块与线框表格按坐标交错 + 窄列软折行缝合）+ Word（`python-docx` 段落与表格原序提取、横向合并单元格去重、单元格内多行条款 `↵` 保留、分页符与字符预算切逻辑页）
 - ✅ `src/bidcheck/taxonomy.py` + `docs/categories.md`：定稿四大维度 **18 类核心核验项 + 1 兜底类**分类体系（明确 `default_disqualifying` 与 `rule / llm / rule+llm` 分工，兼容前端简写别名）
-- ✅ `src/bidcheck/extract/`：招标文件条款抽取器（嵌入 18+1 类约束 Prompt、剔除主观打分项与程序条文、保留分号不截断与 `↵` 并列拆分规则、分页边界滑窗 + 指纹归一化去重 + CLI）
+- ✅ `src/bidcheck/extract/`：招标文件条款抽取器（18+1 类约束与四大必抽区 Prompt、16k 分页滑窗 + 截断二分重试 + 指纹去重 + CLI），已在 `T02` 实测冷启动召回 `96.2%` / `F1=0.869`
+- ✅ `src/bidcheck/gold.py` + `data/labels/T02_gold.json`：历史金标准迁移与 v2 打分器，并完成 `T02` 公开施工标书真值定稿（79 条采纳 / 20 条剔除附备注）
 - ✅ `src/bidcheck/judge/long_context.py`：长上下文基线核验器（分批核验、强制逐字摘录页码引用、未返回项兜底对齐、超长截断标记）
-- ✅ `src/bidcheck/server.py` + `web/index.html`：零额外依赖本地 Web 服务（`http://127.0.0.1:8766`），支持网页端拖拽/点击上传 `.pdf / .docx`，既可**单传招标文件抽取条款并导出标注 JSON**，也可**双传招投标文件跑完整端到端核验**；`pytest` 13 项测试全绿
+- ✅ `src/bidcheck/server.py` + `web/`（`index.html`、`compare.html`、`categories.html`、`labels.html`、`progress.html`）：支持真实文件上传抽取/核验、多模型横向对比、真值查看与落盘
+- ✅ `eval/inject/` + `data/synthetic/sggk_v1/`：合成招投标文件与 10 类已知缺陷注入器（生成 12 份多页合成投标变体 + `manifest.json`，共 192 个带真值评测点），并在 `B99_multi_hard.docx` 实测跑通端到端抽取+核验（`TP=3/3, FP=0, FN=0`）
+- ✅ `eval/run_eval.py` + `reports/eval_sggk_v1_latest.md`（**提前 22 天达成 12/31 止损线目标**）：跑通 `deepseek` 与 `zhipu` 双模型 192 点基线对比（抽取 `F1=1.000`；`long-context` 核验均为 **缺陷召回率 `92.3% (12/13)`、合规误报率 `0.00% (0/179)`、缺陷 `F1=0.960`、页码与引文原真率 `100%`**，单份均耗 `7.81s / 14.51s`），并精准抓获双模型在中文大写金额 `D02` 上的共性幻觉；`pytest` 22 项测试全绿
 
 ## 3. 本机可复用的历史工程参考（只读借鉴，不直接搬涉密数据）
 
@@ -31,7 +34,7 @@
 1. **数据合规红线**：仓库与评测集**严禁**放入任何非公开真实招投标文件（如历史项目中的内部采购/应答文件）。`data/raw/` 仅放公开平台下载的招标文件（来源记入 `data/raw/SOURCES.md`），投标文件一律使用自行构造/缺陷注入的合成文件。
 2. **密钥安全**：绝不在代码、测试、日志或聊天中输出 `.env` 中的明文 API Key。
 3. **测试与代码质量**：每完成一个模块同步补 `pytest` 单元测试（用临时合成数据），提交前运行 `uv run ruff check src tests` 与 `uv run pytest`。
-4. **当前下一步（W1 收尾 → W2）**：
-   - 准备 3–5 份公开招标文件放入 `data/raw/` 并登记 `SOURCES.md`，用 `uv run python -m bidcheck.extract` 跑通并人工复核修正 1 份作为抽取真值（`data/labels/`）
-   - 实现 `src/bidcheck/judge/`（`long-context` 基线核验）
-   - 实现 `eval/inject/` 合成投标文件与缺陷注入脚本
+4. **当前下一步（W4：确定性规则引擎 + RAG + Agent 三方案对比 & 扫描贴图 OCR 增强）**：
+   - 实现 `src/bidcheck/judge/rules.py`：确定性规则引擎（中文大写金额转换与大小写核对、最高限价、有效期/工期/质保天数与证照到期日比较），消灭 `D02` 大小写幻觉
+   - 实现 `src/bidcheck/retrieve/`（BM25 + 向量混合检索）与 `judge/rag.py`、`judge/agent.py`（工具调用），并在百页噪声长标书变体上跑出 `long-context vs rag vs agent` 对比矩阵
+   - 按需扩展 `parse/` 层的扫描贴图轻量离线 OCR（`RapidOCR`）与视觉验章插件

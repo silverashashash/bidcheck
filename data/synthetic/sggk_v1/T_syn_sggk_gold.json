@@ -1,0 +1,171 @@
+{
+  "doc_id": "T_SYN",
+  "source_file": "T_syn_sggk.docx",
+  "total_pages": 3,
+  "verified_at": "synthetic-ground-truth",
+  "total_items": 16,
+  "adopted_count": 16,
+  "rejected_count": 0,
+  "requirements": [
+    {
+      "req_id": "R01",
+      "category": "报价限价",
+      "text": "最高投标限价为人民币 3,860,000.00 元（含税），投标总报价超过最高投标限价的，其投标将被否决。",
+      "is_disqualifying": true,
+      "source_page": 1,
+      "section": "投标人须知前附表 3.2.1",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R02",
+      "category": "报价算术与大小写",
+      "text": "投标函与开标一览表中的大写金额与小写金额必须完全一致；未按要求提供报价明细表或大小写明显矛盾构成无效报价的，作否决处理。",
+      "is_disqualifying": true,
+      "source_page": 2,
+      "section": "评标办法前附表之二 响应性评审",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R03",
+      "category": "投标有效期",
+      "text": "投标有效期：自投标截止之日（2026年12月20日）起不少于 120 日历天，投标有效期不足的其投标将被否决。",
+      "is_disqualifying": true,
+      "source_page": 1,
+      "section": "投标人须知前附表 3.3.1",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R04",
+      "category": "投标保证金",
+      "text": "投标保证金金额为人民币 50,000.00 元，须由投标人企业基本存款账户以银行电汇形式转出，并附基本存款账户开户许可证或《基本存款账户信息》扫描件。",
+      "is_disqualifying": true,
+      "source_page": 1,
+      "section": "投标人须知前附表 3.4.1 / 评标办法前附表之二",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R05",
+      "category": "工期与交货期",
+      "text": "计划工期：120 日历天。投标人承诺的施工工期不得超过 120 日历天，否则导致投标被否决。",
+      "is_disqualifying": true,
+      "source_page": 1,
+      "section": "投标人须知前附表 1.3.2",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R06",
+      "category": "质保与缺陷责任期",
+      "text": "质量保证期（缺陷责任期）：自工程竣工验收合格之日起不少于 24 个月，不满足将否决其投标。",
+      "is_disqualifying": true,
+      "source_page": 1,
+      "section": "投标人须知前附表 1.3.3",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R07",
+      "category": "付款与结算响应",
+      "text": "投标人应按国家税法规定准确填报增值税税率；若填报 1% 或 3% 税率，须附小规模纳税人资格证明或相应税率增值税发票佐证材料，未提供作否决处理。",
+      "is_disqualifying": true,
+      "source_page": 2,
+      "section": "投标文件格式 10.减免税率说明",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R08",
+      "category": "营业执照与主体资格",
+      "text": "投标人须为中华人民共和国境内依法注册的独立法人，提供有效营业执照副本（统一社会信用代码），投标人名称须与营业执照及资质证书一致。",
+      "is_disqualifying": true,
+      "source_page": 1,
+      "section": "招标公告 3.1 / 评标办法前附表之二",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R09",
+      "category": "资质与许可证书",
+      "text": "具备建设行政主管部门颁发的电力工程施工总承包三级及以上资质，并具有在有效期内（截至 2026年12月20日）的安全生产许可证。",
+      "is_disqualifying": true,
+      "source_page": 1,
+      "section": "招标公告 3.2 专用资格要求",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R10",
+      "category": "财务要求",
+      "text": "近年财务状况年份要求：提供 2023 年至 2025 年（连续三年）经会计师事务所审计的年度审计报告及财务会计报表（资产负债表、利润表、现金流量表）。",
+      "is_disqualifying": true,
+      "source_page": 1,
+      "section": "投标人须知前附表 3.5.2",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R11",
+      "category": "类似业绩",
+      "text": "投标人近三年（2023年12月至今）须具有至少 2 项合同金额不少于 200 万元的配电网或道路照明施工类似业绩，均须附合同关键页及竣工验收证明；分公司业绩不能用总公司业绩代替，转包分包业绩无效。",
+      "is_disqualifying": true,
+      "source_page": 1,
+      "section": "招标公告 3.3 / 投标文件格式 2.1",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R12",
+      "category": "信誉与无重大违法",
+      "text": "投标人未被“信用中国”网站列入失信被执行人或严重失信主体名单，未被国家企业信用信息公示系统列入严重违法失信企业名单，且近三年无行贿犯罪记录声明齐全。",
+      "is_disqualifying": true,
+      "source_page": 2,
+      "section": "评标办法前附表之二 资格评审",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R13",
+      "category": "关联关系与廉洁承诺",
+      "text": "须提交《投标人与采购单位人员关系说明》及《反串通投标与廉洁承诺书》，如实披露法定代表人、高管与采购单位人员关系，未提交将进行否决处理。",
+      "is_disqualifying": true,
+      "source_page": 2,
+      "section": "投标人须知前附表 10.8",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R14",
+      "category": "项目经理与关键人员",
+      "text": "拟派项目经理须具备机电工程专业二级及以上注册建造师执业资格，持有在有效期内（截至 2026年12月20日）的安全生产考核合格证书（B 证），提供近三个月社保证明及无在建工程承诺。",
+      "is_disqualifying": true,
+      "source_page": 1,
+      "section": "招标公告 3.4 / 投标人须知前附表 10.28",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R15",
+      "category": "签章与授权委托",
+      "text": "投标文件须由法定代表人或委托代理人签字并加盖单位公章；由委托代理人签署的，必须附法定代表人授权委托书及法定代表人、被授权人双方有效身份证扫描件。",
+      "is_disqualifying": true,
+      "source_page": 2,
+      "section": "评标办法前附表之二 形式评审",
+      "adopted": true,
+      "note": ""
+    },
+    {
+      "req_id": "R16",
+      "category": "★号实质性技术条款",
+      "text": "★ 核心智能配电终端及户外照明灯具外壳防护等级须不低于 IP66，并提供国家级认可检测机构出具的型式试验/检测报告（★ 为实质性条款，负偏离将导致废标）。",
+      "is_disqualifying": true,
+      "source_page": 3,
+      "section": "第七章 技术标准和要求 5.2",
+      "adopted": true,
+      "note": ""
+    }
+  ]
+}

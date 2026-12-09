@@ -1,0 +1,164 @@
+{
+  "suite_id": "sggk_v1",
+  "run_id": "w3_baseline_v1",
+  "generated_at": "2026-12-09 09:40:42",
+  "requirement_count": 16,
+  "case_count": 12,
+  "total_eval_points": 192,
+  "total_positive_defects": 13,
+  "extraction_benchmarks": [
+    {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "latency_s": 4.873,
+      "prompt_tokens": 3576,
+      "completion_tokens": 1376,
+      "cost_cny": 0.01816,
+      "scores": {
+        "gold_n": 16,
+        "pred_n": 16,
+        "hit": 16,
+        "truncated": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    {
+      "provider": "zhipu",
+      "model": "glm-5.3-flash",
+      "latency_s": 11.675,
+      "prompt_tokens": 3721,
+      "completion_tokens": 1771,
+      "cost_cny": 0.01081,
+      "scores": {
+        "gold_n": 16,
+        "pred_n": 16,
+        "hit": 16,
+        "truncated": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    }
+  ],
+  "combinations": [
+    {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "method": "long-context",
+      "case_count": 12,
+      "total_points": 192,
+      "total_defects": 13,
+      "total_compliant": 179,
+      "confusion": {
+        "tp": 12,
+        "fn_to_pass": 1,
+        "fn_to_unknown": 0,
+        "tn": 179,
+        "fp_to_fail": 0,
+        "compliant_to_unknown": 0
+      },
+      "metrics": {
+        "defect_recall": 0.9231,
+        "defect_precision": 1.0,
+        "defect_f1": 0.96,
+        "false_positive_rate": 0.0,
+        "unknown_rate": 0.0,
+        "exact_accuracy": 0.9948,
+        "defect_page_accuracy": 1.0,
+        "quote_grounding_rate": 1.0,
+        "clean_bid_pass_rate": 1.0,
+        "clean_bid_fp_count": 0
+      },
+      "usage": {
+        "total_prompt_tokens": 66352,
+        "total_completion_tokens": 28092,
+        "avg_tokens_per_bid": 7870,
+        "total_latency_s": 93.67,
+        "avg_latency_per_bid_s": 7.81,
+        "total_cost_cny": 0.3574,
+        "avg_cost_per_bid_cny": 0.0298
+      },
+      "attribution_counts": {
+        "数值/日期/大小写比较推理漏检": 1
+      },
+      "bad_cases": [
+        {
+          "case_id": "D02_price_mismatch",
+          "req_id": "R02",
+          "category": "报价算术与大小写",
+          "expected": "不满足",
+          "predicted": "满足",
+          "bucket": "数值/日期/大小写比较推理漏检",
+          "expected_pages": [
+            1
+          ],
+          "cited_pages": [
+            1,
+            1
+          ],
+          "reason": "投标函大写“叁佰柒拾贰万陆仟元整”与小写¥3,626,000.00元一致，开标一览表大小写亦一致，无矛盾。"
+        }
+      ]
+    },
+    {
+      "provider": "zhipu",
+      "model": "glm-5.3-flash",
+      "method": "long-context",
+      "case_count": 12,
+      "total_points": 192,
+      "total_defects": 13,
+      "total_compliant": 179,
+      "confusion": {
+        "tp": 12,
+        "fn_to_pass": 1,
+        "fn_to_unknown": 0,
+        "tn": 179,
+        "fp_to_fail": 0,
+        "compliant_to_unknown": 0
+      },
+      "metrics": {
+        "defect_recall": 0.9231,
+        "defect_precision": 1.0,
+        "defect_f1": 0.96,
+        "false_positive_rate": 0.0,
+        "unknown_rate": 0.0,
+        "exact_accuracy": 0.9948,
+        "defect_page_accuracy": 1.0,
+        "quote_grounding_rate": 1.0,
+        "clean_bid_pass_rate": 1.0,
+        "clean_bid_fp_count": 0
+      },
+      "usage": {
+        "total_prompt_tokens": 66537,
+        "total_completion_tokens": 23019,
+        "avg_tokens_per_bid": 7463,
+        "total_latency_s": 174.11,
+        "avg_latency_per_bid_s": 14.51,
+        "total_cost_cny": 0.1586,
+        "avg_cost_per_bid_cny": 0.0132
+      },
+      "attribution_counts": {
+        "数值/日期/大小写比较推理漏检": 1
+      },
+      "bad_cases": [
+        {
+          "case_id": "D02_price_mismatch",
+          "req_id": "R02",
+          "category": "报价算术与大小写",
+          "expected": "不满足",
+          "predicted": "满足",
+          "bucket": "数值/日期/大小写比较推理漏检",
+          "expected_pages": [
+            1
+          ],
+          "cited_pages": [
+            1
+          ],
+          "reason": "大写金额叁佰柒拾贰万陆仟元整与小写¥3,626,000.00元完全一致，无矛盾。"
+        }
+      ]
+    }
+  ]
+}

@@ -90,7 +90,10 @@
   .log { display:flex; gap:10px; padding:6px 0; border-bottom:1px solid #f1f5f9; font-size:13px; }
   .log time { color:var(--muted); font-size:12px; white-space:nowrap; min-width:78px; }
   .log .del { margin-left:auto; color:#cbd5e1; cursor:pointer; } .log .del:hover { color:var(--bad); }
-  .tools { display:flex; gap:8px; justify-content:flex-end; margin-top:18px; }
+  .tools { display:flex; gap:8px; align-items:center; justify-content:flex-end; margin-top:18px; flex-wrap:wrap; }
+  .sync-pill { margin-right:auto; font-size:12px; padding:4px 10px; border-radius:99px; border:1px solid var(--line); color:var(--muted); background:#f8fafc; }
+  .sync-pill.ok { background:#ecfdf5; border-color:#a7f3d0; color:var(--ok); }
+  .sync-pill.warn { background:#fffbeb; border-color:#fde68a; color:var(--warn); }
   @media (max-width:900px){ .grid4{grid-template-columns:repeat(2,1fr);} .weeks{grid-template-columns:1fr;} header .sub{display:none;} }
   @media (max-width:560px){ .grid4{grid-template-columns:1fr;} }
 </style>
@@ -137,6 +140,7 @@
   </section>
 
   <div class="tools">
+    <span class="sync-pill" id="syncBadge">正在检查服务端落盘状态…</span>
     <button class="btn" id="btnExport">导出进度（JSON 备份）</button>
     <button class="btn" id="btnImport">导入进度</button>
     <input type="file" id="fileImport" accept=".json" hidden />
@@ -198,11 +202,83 @@ const MILESTONES = [
 const HOURS_TARGET = 13;
 const STOP_DATE = "2026-12-31";
 const STOP_TASK = "W3-1";
-const KEY = "bidcheck-progress-v1";
+const LEGACY_KEY = "bidcheck-progress-v1";
+const KEY = "bidcheck-progress-v2";
 
-/* ===== 状态 ===== */
-const S = Object.assign({ done:{}, hours:{}, notes:{}, logs:[], zoom:"dev" }, JSON.parse(localStorage.getItem(KEY) || "{}"));
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+/* ===== 状态（服务端 data/progress.json 为主 + localStorage 离线兜底 + 多标签页实时同步） ===== */
+const DEFAULT_SEED = {
+  schema_ver: 3,
+  done: { "W1-0":true, "W1-1":true, "W1-2":true, "W1-3":true, "W1-4":true, "W2-0":true, "W2-1":true, "W2-2":true, "W3-0":true, "W3-1":true },
+  hours: {},
+  notes: {
+    "W1": "已定稿 18+1 类核验分类表、PDF/DOCX 表格页码解析、T02 施工公开招标金标准（79采纳/20剔除），并搭建上传/对比/真值查看网页工作台。",
+    "W2": "已完成条款抽取（T02冷启动 Recall 96.2%/F1=0.869）、long-context 基线及 eval/inject/ 12份合成变体（192评测点）；B99_multi_hard 实测 TP=3/3, FP=0, FN=0。",
+    "W3": "提前22天达成12/31止损线！跑出 DeepSeek vs 智谱 192 点基线（Recall 92.3%, FPR 0.00%, F1=0.960, 页码准确率100%），抓获双模型中文大写金额共性幻觉（D02），产出 reports/eval_sggk_v1_latest.md。"
+  },
+  logs: [
+    { d:"12/9 09:41", t:"完成 eval/run_eval.py 并跑出 DeepSeek & 智谱 192 点首版评测数字（Recall 92.3%, FPR 0%, F1=0.960），提前 22 天达成 12/31 止损线！" },
+    { d:"12/8 14:46", t:"完成 W1 本地存档（7ec5adf）与 W2 缺陷注入引擎（12份合成变体/192评测点），跑通 B99_multi_hard 端到端核验（TP=3/3, FP=0）" },
+    { d:"12/8 12:18", t:"人工复核并定稿第一份招标抽取真值 data/labels/T02_gold.json（79条采纳 / 20条剔除附备注）" },
+    { d:"12/3 21:55", t:"上线多模型横向对比页面 compare.html 与真值查看器 labels.html，并生成 ENGINEERING_CONTEXT.md" },
+    { d:"12/2 22:20", t:"融合国网标书主表与四大散落区抽取规则，加入 16k 滑窗防截断二分重试与历史金标准对齐工具 gold.py" },
+    { d:"12/1", t:"确定方向与范围；建立代码骨架（~/DEV/bidcheck）、模型调用层、演示页原型" }
+  ],
+  zoom: "dev"
+};
+
+function loadInitialState() {
+  try {
+    const v2 = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (v2 && typeof v2 === "object" && v2.schema_ver >= 3) {
+      return Object.assign({ schema_ver:3, done:{}, hours:{}, notes:{}, logs:[], zoom:"dev" }, v2);
+    }
+    const prev = (v2 && typeof v2 === "object") ? v2 : JSON.parse(localStorage.getItem(LEGACY_KEY) || "null");
+    const base = structuredClone(DEFAULT_SEED);
+    if (prev && typeof prev === "object") {
+      if (prev.done && Object.keys(prev.done).length) Object.assign(base.done, prev.done);
+      if (prev.hours && Object.keys(prev.hours).length) Object.assign(base.hours, prev.hours);
+      if (prev.notes && Object.keys(prev.notes).length) Object.assign(base.notes, prev.notes);
+    }
+    return base;
+  } catch {
+    return structuredClone(DEFAULT_SEED);
+  }
+}
+
+const S = loadInitialState();
+let _saveTimer = 0;
+let _serverReady = false;
+function setSyncStatus(kind, text) {
+  const el = document.querySelector("#syncBadge");
+  if (!el) return;
+  el.className = "sync-pill" + (kind ? " " + kind : "");
+  el.textContent = text;
+}
+const saveLocal = () => {
+  S.schema_ver = 3;
+  localStorage.setItem(KEY, JSON.stringify(S));
+};
+const save = () => {
+  saveLocal();
+  clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(async () => {
+    try {
+      const resp = await fetch("/api/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(S)
+      });
+      if (resp.ok) {
+        _serverReady = true;
+        setSyncStatus("ok", "✓ 已实时落盘至 data/progress.json（跨标签页 / 隐身窗口统一）");
+      } else {
+        setSyncStatus("warn", "⚠️ 后端进程尚未重启（/api/progress 未激活），当前仅保存在本浏览器窗口；重启 bidcheck.server 即可跨窗口落盘");
+      }
+    } catch {
+      setSyncStatus("", "离线本地模式（保存在浏览器 localStorage）");
+    }
+  }, 150);
+};
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const D = s => new Date(s + "T00:00:00");
@@ -329,11 +405,41 @@ $("#fileImport").onchange = async e => {
   catch { alert("文件格式不对"); }
 };
 
-if (!localStorage.getItem(KEY)) {
-  S.logs = [{ d:"12/1", t:"确定方向与范围；建立代码骨架（~/DEV/bidcheck）、模型调用层、演示页原型" }];
-  save();
-}
+saveLocal();
 render();
+async function syncFromServer() {
+  try {
+    const resp = await fetch("/api/progress", { cache: "no-store" });
+    if (!resp.ok) {
+      setSyncStatus("warn", "⚠️ 后端进程尚未重启（/api/progress 返回 " + resp.status + "），重启终端里的 bidcheck.server 后即可跨隐身/多窗口同步落盘");
+      return;
+    }
+    const res = await resp.json();
+    _serverReady = true;
+    if (res.exists && res.state) {
+      Object.assign(S, { schema_ver:2, done:{}, hours:{}, notes:{}, logs:[], zoom:"dev" }, res.state);
+      saveLocal();
+      render();
+      setSyncStatus("ok", "✓ 已连接 data/progress.json（所有标签页与隐身窗口共享同一份本地进度）");
+    } else {
+      save();
+    }
+  } catch {
+    setSyncStatus("", "离线本地模式（保存在浏览器 localStorage）");
+  }
+}
+syncFromServer();
+window.addEventListener("storage", e => {
+  if (e.key === KEY && e.newValue) {
+    try {
+      Object.assign(S, { schema_ver:2, done:{}, hours:{}, notes:{}, logs:[], zoom:"dev" }, JSON.parse(e.newValue));
+      render();
+    } catch {}
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && _serverReady) syncFromServer();
+});
 let _tlRaf = 0;
 const _scheduleTl = () => { cancelAnimationFrame(_tlRaf); _tlRaf = requestAnimationFrame(renderTimeline); };
 if (window.ResizeObserver) new ResizeObserver(_scheduleTl).observe($("#ticks"));

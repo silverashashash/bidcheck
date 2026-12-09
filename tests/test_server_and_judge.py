@@ -17,8 +17,10 @@ from bidcheck.server import (
     handle_check_request,
     handle_compare_request,
     handle_extract_request,
+    handle_get_progress,
     handle_gold_detail,
     handle_save_gold_request,
+    handle_save_progress,
     parse_multipart_form,
 )
 
@@ -327,3 +329,17 @@ def test_handle_compare_extract_and_check_disagreement(tmp_path: Path) -> None:
     assert chk_cmp["disagree_count"] == 1
     assert chk_cmp["items"][0]["disagree"] is False
     assert chk_cmp["items"][1]["disagree"] is True
+
+
+def test_progress_persistence_roundtrip(tmp_path: Path) -> None:
+    pf = tmp_path / "progress.json"
+    assert handle_get_progress(progress_file=pf) == {"exists": False, "state": None}
+    saved = handle_save_progress(
+        {"done": {"W1-0": True}, "hours": {"W1": 6}, "notes": {"W1": "ok"}, "logs": [], "zoom": "all"},
+        progress_file=pf,
+    )
+    assert saved["ok"] is True
+    loaded = handle_get_progress(progress_file=pf)
+    assert loaded["exists"] is True
+    assert loaded["state"]["done"]["W1-0"] is True
+    assert loaded["state"]["zoom"] == "all"
