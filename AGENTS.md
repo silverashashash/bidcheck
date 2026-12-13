@@ -8,7 +8,7 @@
 - **求职角色**：补齐“生产级 LLM 应用 + 定量评测闭环”核心作品集，支撑产业数字化、文档智能 / LLM 评测、ToB 解决方案 / FDE 三个方向。
 - **硬性止损线**：**2026-12-31 前必须跑出第一版端到端评测数字**；若届时未出数，立即砍范围，严禁继续扩充外围功能。
 
-## 2. 当前已完成进度（截至 2026-12-09）
+## 2. 当前已完成进度（截至 2026-12-13，W1～W5 已全部收官并开源上线）
 
 - ✅ 工程骨架、`uv` 环境（Python 3.12）、`schema.py` 核心数据结构
 - ✅ `src/bidcheck/llm.py`：统一 OpenAI 兼容模型层（DeepSeek / 智谱 / Ollama），默认关思考、带 429/5xx 退避重试、截断告警与 `parse_json_object`（含截断数组抢救）容错解析
@@ -29,6 +29,10 @@
   - `src/bidcheck/parse/ocr.py` + `loader.py`：接入 `RapidOCR` 离线引擎（带文本框同行表格列重组 + `Tesseract` 兜底），支持**纯图片扫描 PDF（如盖章版报价函）**与**电子标题+大幅证照扫描贴图混合页（PDF/DOCX）**两级按需离线 OCR，纯电子页零额外耗时
   - `merge_bid_volumes` + `server.py` + `web/{index,compare}.html`：支持同时或依次上传**《报价函 PDF》+《商务文件 PDF》+《技术文件 PDF》三分册**，自动按 `报价→商务→技术` 顺序联合建库核验并精确回溯至各分册原件页码（附 `.zip/.xlsx` 报价清单边界防呆提示与省略号引文分段高亮）
   - 已完成 `DeepSeek / 智谱 / OpenAI / Google Gemini` 四厂商 × 三方案 12 组同台实测横评
+- ✅ **W5 开源交付已全部完成**（`pytest` 48 项测试全绿，公开仓库 `https://github.com/silverashashash/bidcheck`）：
+  - 完成门面级 `README.md`（含 Mermaid 全链路架构图、三组核心定量评测表与 8 幕高清实操动图 `docs/demo.gif`）
+  - 完成技术复盘长文 `docs/blog-post.md` 与跨 Agent 工程真相档案 `ENGINEERING_CONTEXT.md` 同步
+  - `.gitignore` 白名单隔离 `sample_docs/` 与非公开 `data/labels/*`，全历史密钥与敏感路径扫描 0 命中
 
 ## 3. 本机可复用的历史工程参考（只读借鉴，不直接搬涉密数据）
 
@@ -43,7 +47,7 @@
 1. **数据合规红线**：仓库与评测集**严禁**放入任何非公开真实招投标文件（如历史项目中的内部采购/应答文件）。`data/raw/` 仅放公开平台下载的招标文件（来源记入 `data/raw/SOURCES.md`），投标文件一律使用自行构造/缺陷注入的合成文件。
 2. **密钥安全**：绝不在代码、测试、日志或聊天中输出 `.env` 中的明文 API Key。
 3. **测试与代码质量**：每完成一个模块同步补 `pytest` 单元测试（用临时合成数据），提交前运行 `uv run ruff check src tests` 与 `uv run pytest`。
-4. **当前下一步（W5：交付打磨、可选扫描贴图 OCR / 本地 Ollama 补测与求职材料收口）**：
-   - 更新 `README.md`（嵌入架构图与 W3/W4 实测对比矩阵）与 `ENGINEERING_CONTEXT.md`
-   - 按需扩展 `parse/` 层的扫描贴图轻量离线 OCR（`RapidOCR`）或本机安装 Ollama 跑通第 3 模型对照
-   - 准备演示录屏与技术复盘博客
+4. **当前下一步（W6：求职材料转化与面试冲刺）**：
+   - 将 `bidcheck` 提炼为中英文简历置顶核心项目经历（针对产业数字化 / 文档智能与 LLM 评测 / ToB FDE 三方向适配）
+   - 基于 `docs/interview-notes.md` 整理 20 道项目深挖面试题库并开展 2 轮模拟面试
+   - （可选技术加分项）本机安装 Ollama 补跑一组纯内网离线模型对照，或将 `docs/blog-post.md` 发布至知乎/掘金

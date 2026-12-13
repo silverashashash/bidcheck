@@ -3,10 +3,11 @@
 > **文档性质**：面向多 AI Coding Agent（Gemini / Codex / Claude Code 等）及人类开发者的**持续维护型工程真相文档（Living Engineering Context）**。新接入本仓库前请先阅读本文档及 `AGENTS.md`。
 >
 > **快照元数据（Snapshot Metadata）**
-> - **更新时间**：`2026-12-13T21:45+08:00`
+> - **更新时间**：`2026-12-13T22:08+08:00`
 > - **工作区路径**：`/Users/silverashashash/DEV/bidcheck`
-> - **当前 Git 分支**：`main`
-> - **最近里程碑 Commit**：`e6c7164` (`feat(w4): add rules, hybrid RAG, tool agent, on-demand OCR, multi-volume bids and 95-page benchmark`)
+> - **远程公开仓库**：`https://github.com/silverashashash/bidcheck`（`main` 分支跟踪 `origin/main`，**已公开上线，后续任何提交/推送须严守零密钥、零非公开标书红线**）
+> - **最近里程碑 Commit**：`df4a817` (`docs(w5): add 8-scene live demo.gif and finalize W5 release`) / `e6c7164` (W4 核心全量提交)
+> - **研发里程碑进度**：**`W1 ～ W5` 已 100% 完成**（提前 36 天完成研发与开源交付），当前进入 **`W6`（简历转化、20 道深挖题库与模拟面试）**
 > - **自动化测试状态**：`.venv/bin/ruff check src tests eval` 零告警 + `.venv/bin/pytest -q` **`48 passed`**
 
 ---
@@ -38,6 +39,7 @@
 | `src/bidcheck/judge/{long_context,rag,agent}.py` | 四套统一签名核验器（`SUPPORTED_METHODS = ("long-context", "rule+long-context", "rag", "agent")`）：`rag.py` 含同批次 `chunk_id` 去重（省 ~60% 输入 Token）；`agent.py` 含多页同章自动折叠的分册目录大纲、`search_bid / read_bid_page / verify_amount_or_date` 三工具、「偏离表二次核实规程」及小模型漏返回 `req_id` 自动追问守卫。 |
 | `src/bidcheck/server.py` + `web/*.html` | 标准库 `ThreadingHTTPServer` + 多文件 `parse_multipart_form_multi`（`160MB` 上限），支持按 `报价→商务→技术` 优先级分配单次极速 OCR 预算（默认 `25` 页，可通过 `BIDCHECK_MAX_OCR_PAGES` 调整）、`/api/job_status` 实时阶段轮询、独立滚动分歧对比面板及报告 JSON 离线导入/导出。 |
 | `eval/inject/` + `eval/run_eval.py` | 合成招投标文档与 `D01~D10` 十类已知废标注入器（支持 `--filler-pages` 构造百页高压集）；多线程评测引擎（缓存断点续跑、混淆矩阵、页码/引文原真率与 6 类错误自动归因）。 |
+| `docs/{categories,interview-notes,blog-post}.md` + `docs/demo.gif` | 18+1 分类字典、10 组核心工程权衡与面试踩坑实录、知乎/掘金可直发技术复盘长文，以及 8 幕 `1280px` 真实后端实操演示动图。 |
 
 ---
 
