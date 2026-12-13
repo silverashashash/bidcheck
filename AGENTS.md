@@ -19,7 +19,16 @@
 - ✅ `src/bidcheck/judge/long_context.py`：长上下文基线核验器（分批核验、强制逐字摘录页码引用、未返回项兜底对齐、超长截断标记）
 - ✅ `src/bidcheck/server.py` + `web/`（`index.html`、`compare.html`、`categories.html`、`labels.html`、`progress.html`）：支持真实文件上传抽取/核验、多模型横向对比、真值查看与落盘
 - ✅ `eval/inject/` + `data/synthetic/sggk_v1/`：合成招投标文件与 10 类已知缺陷注入器（生成 12 份多页合成投标变体 + `manifest.json`，共 192 个带真值评测点），并在 `B99_multi_hard.docx` 实测跑通端到端抽取+核验（`TP=3/3, FP=0, FN=0`）
-- ✅ `eval/run_eval.py` + `reports/eval_sggk_v1_latest.md`（**提前 22 天达成 12/31 止损线目标**）：跑通 `deepseek` 与 `zhipu` 双模型 192 点基线对比（抽取 `F1=1.000`；`long-context` 核验均为 **缺陷召回率 `92.3% (12/13)`、合规误报率 `0.00% (0/179)`、缺陷 `F1=0.960`、页码与引文原真率 `100%`**，单份均耗 `7.81s / 14.51s`），并精准抓获双模型在中文大写金额 `D02` 上的共性幻觉；`pytest` 22 项测试全绿
+- ✅ `eval/run_eval.py` + `reports/eval_sggk_v1_latest.md`（**提前 22 天达成 12/31 止损线目标**）：跑通 `deepseek` 与 `zhipu` 双模型 192 点基线对比（抽取 `F1=1.000`；`long-context` 核验均为 **缺陷召回率 `92.3% (12/13)`、合规误报率 `0.00% (0/179)`、缺陷 `F1=0.960`、页码与引文原真率 `100%`**），抓获双模型中文大写金额 `D02` 共性幻觉
+- ✅ **W4 核心工程升级已全部落地并通过评测**（`pytest` 27 项测试全绿）：
+  - `src/bidcheck/judge/rules.py`：确定性规则引擎（中文财务大写转 `Decimal`、限价、有效期、工期、质保期比较与证照过期布尔短路），100% 根除 `D02` 大小写幻觉
+  - `src/bidcheck/retrieve/hybrid.py` + `src/bidcheck/judge/rag.py`：BM25 + N-gram TF-IDF 余弦 + RRF 混合检索器与同批次块去重 RAG 核验器
+  - `src/bidcheck/judge/agent.py`：折叠目录大纲 + 多步工具调用（`search_bid` / `read_bid_page` / `verify_amount_or_date`）+ 小模型缺失项追问守卫
+  - `reports/eval_sggk_v1_latest.md` & `reports/eval_sggk_long95_v1_latest.md`：跑完 10 页标准集（192 点）与 **95 页长标书高压集（64 点）** 四方案 × 双模型对比矩阵（`RAG` 与 `Agent` 均达 `100.0%` 召回 / `F1=1.000`；95 页下 `long-context` 召回跌至 `40.0%`，而 `RAG` 保持 `100.0%` 且节省 `89.1%` 输入 Token / `79.4%` 成本）
+- ✅ **真实电子招投标实战拼图已补齐**（`pytest` 45 项测试全绿）：
+  - `src/bidcheck/parse/ocr.py` + `loader.py`：接入 `RapidOCR` 离线引擎（带文本框同行表格列重组 + `Tesseract` 兜底），支持**纯图片扫描 PDF（如盖章版报价函）**与**电子标题+大幅证照扫描贴图混合页（PDF/DOCX）**两级按需离线 OCR，纯电子页零额外耗时
+  - `merge_bid_volumes` + `server.py` + `web/{index,compare}.html`：支持同时或依次上传**《报价函 PDF》+《商务文件 PDF》+《技术文件 PDF》三分册**，自动按 `报价→商务→技术` 顺序联合建库核验并精确回溯至各分册原件页码（附 `.zip/.xlsx` 报价清单边界防呆提示与省略号引文分段高亮）
+  - 已完成 `DeepSeek / 智谱 / OpenAI / Google Gemini` 四厂商 × 三方案 12 组同台实测横评
 
 ## 3. 本机可复用的历史工程参考（只读借鉴，不直接搬涉密数据）
 
@@ -34,7 +43,7 @@
 1. **数据合规红线**：仓库与评测集**严禁**放入任何非公开真实招投标文件（如历史项目中的内部采购/应答文件）。`data/raw/` 仅放公开平台下载的招标文件（来源记入 `data/raw/SOURCES.md`），投标文件一律使用自行构造/缺陷注入的合成文件。
 2. **密钥安全**：绝不在代码、测试、日志或聊天中输出 `.env` 中的明文 API Key。
 3. **测试与代码质量**：每完成一个模块同步补 `pytest` 单元测试（用临时合成数据），提交前运行 `uv run ruff check src tests` 与 `uv run pytest`。
-4. **当前下一步（W4：确定性规则引擎 + RAG + Agent 三方案对比 & 扫描贴图 OCR 增强）**：
-   - 实现 `src/bidcheck/judge/rules.py`：确定性规则引擎（中文大写金额转换与大小写核对、最高限价、有效期/工期/质保天数与证照到期日比较），消灭 `D02` 大小写幻觉
-   - 实现 `src/bidcheck/retrieve/`（BM25 + 向量混合检索）与 `judge/rag.py`、`judge/agent.py`（工具调用），并在百页噪声长标书变体上跑出 `long-context vs rag vs agent` 对比矩阵
-   - 按需扩展 `parse/` 层的扫描贴图轻量离线 OCR（`RapidOCR`）与视觉验章插件
+4. **当前下一步（W5：交付打磨、可选扫描贴图 OCR / 本地 Ollama 补测与求职材料收口）**：
+   - 更新 `README.md`（嵌入架构图与 W3/W4 实测对比矩阵）与 `ENGINEERING_CONTEXT.md`
+   - 按需扩展 `parse/` 层的扫描贴图轻量离线 OCR（`RapidOCR`）或本机安装 Ollama 跑通第 3 模型对照
+   - 准备演示录屏与技术复盘博客

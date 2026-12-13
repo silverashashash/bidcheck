@@ -1,4 +1,9 @@
 .env
+.env.*
+*.env
+*.env.*
+.envrc
+!.env.example
 .venv/
 __pycache__/
 *.pyc
@@ -9,6 +14,12 @@ __pycache__/
 # 原始文件体积大且可能涉及版权，不入库；只保留下载来源清单
 data/raw/*
 !data/raw/SOURCES.md
+
+# 本地实测标书目录与网页端临时落盘的非公开真值（白名单仅放已脱敏公开金标准 T02_gold.json）
+sample_docs/
+data/labels/*
+!data/labels/.gitkeep
+!data/labels/T02_gold.json
 
 # 评测运行缓存
 eval/runs/

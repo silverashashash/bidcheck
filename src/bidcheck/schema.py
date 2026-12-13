@@ -23,8 +23,11 @@ class CheckMode(str, Enum):
 
 class Page(BaseModel):
     doc_id: str
-    page_no: int  # 从 1 开始
+    page_no: int  # 从 1 开始（多分册联合核验时为全局连续页号）
     text: str
+    source_file: str = Field(default="", description="所属原始文件名（多分册联合核验时标识具体分册）")
+    file_page_no: int = Field(default=0, description="在该分册原件内的物理页码（从 1 开始）")
+    ocr_used: bool = Field(default=False, description="该页是否触发了离线图像 OCR 补全")
 
 
 class TenderMeta(BaseModel):

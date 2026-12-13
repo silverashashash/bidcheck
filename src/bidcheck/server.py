@@ -14,6 +14,7 @@ import json
 import os
 import re
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -30,9 +31,15 @@ from bidcheck.gold import (
     match_clause,
     score_extraction_lists,
 )
-from bidcheck.judge import judge_long_context
-from bidcheck.llm import LLM, PROVIDERS
-from bidcheck.parse import SUPPORTED_SUFFIXES, parse_document
+from bidcheck.judge import SUPPORTED_METHODS, run_judge_method
+from bidcheck.llm import LLM, PROVIDERS, USD_PRICED_PROVIDERS, estimate_cost_usd
+from bidcheck.parse import (
+    SUPPORTED_SUFFIXES,
+    is_ocr_available,
+    merge_bid_volumes,
+    parse_document,
+    volume_sort_bucket,
+)
 from bidcheck.schema import Page, Requirement, TenderMeta
 from bidcheck.taxonomy import ALL_CATEGORIES, normalize_category
 
@@ -41,8 +48,30 @@ WEB_DIR = REPO_ROOT / "web"
 LABELS_DIR = REPO_ROOT / "data" / "labels"
 RAW_DIR = REPO_ROOT / "data" / "raw"
 PROGRESS_FILE = REPO_ROOT / "data" / "progress.json"
-MAX_UPLOAD_BYTES = 80 * 1024 * 1024  # 80 MB
+MAX_UPLOAD_BYTES = 160 * 1024 * 1024  # 160 MB（支持报价+商务+技术三分册扫描件联合上传）
 _SAFE_DOC_ID_RE = re.compile(r"[^A-Za-z0-9_\-\u4e00-\u9fff]+")
+_DEFAULT_MAX_OCR_PAGES = 25
+_JOB_STATUS_LOCK = threading.Lock()
+_JOB_STATUS_MAP: dict[str, dict] = {}
+
+
+def _update_job_status(job_id: str | None, stage: str) -> None:
+    if not job_id:
+        return
+    with _JOB_STATUS_LOCK:
+        _JOB_STATUS_MAP[job_id] = {"stage": stage, "ts": time.time()}
+        if len(_JOB_STATUS_MAP) > 64:
+            oldest = sorted(_JOB_STATUS_MAP.items(), key=lambda kv: kv[1]["ts"])[:16]
+            for old_k, _ in oldest:
+                _JOB_STATUS_MAP.pop(old_k, None)
+
+
+def handle_job_status(job_id: str) -> dict:
+    if not job_id:
+        return {"stage": ""}
+    with _JOB_STATUS_LOCK:
+        item = _JOB_STATUS_MAP.get(job_id) or {}
+        return {"stage": str(item.get("stage") or "")}
 
 
 @dataclass
@@ -51,8 +80,10 @@ class UploadedFile:
     content: bytes
 
 
-def parse_multipart_form(content_type: str, body: bytes) -> tuple[dict[str, str], dict[str, UploadedFile]]:
-    """使用标准库 email.parser 解析 multipart/form-data 请求体。"""
+def parse_multipart_form_multi(
+    content_type: str, body: bytes
+) -> tuple[dict[str, str], dict[str, list[UploadedFile]]]:
+    """使用标准库 email.parser 解析 multipart/form-data 请求体（支持同一字段上传多个分册文件）。"""
     if "multipart/form-data" not in content_type.lower():
         raise ValueError("请求 Content-Type 必须为 multipart/form-data")
 
@@ -62,7 +93,7 @@ def parse_multipart_form(content_type: str, body: bytes) -> tuple[dict[str, str]
         raise ValueError("无法解析 multipart 表单数据")
 
     fields: dict[str, str] = {}
-    files: dict[str, UploadedFile] = {}
+    files: dict[str, list[UploadedFile]] = {}
 
     for part in msg.iter_parts():
         name = part.get_param("name", header="content-disposition")
@@ -71,7 +102,7 @@ def parse_multipart_form(content_type: str, body: bytes) -> tuple[dict[str, str]
         filename = part.get_filename()
         payload = part.get_payload(decode=True) or b""
         if filename is not None:
-            files[name] = UploadedFile(filename=filename, content=payload)
+            files.setdefault(name, []).append(UploadedFile(filename=filename, content=payload))
         else:
             charset = part.get_content_charset() or "utf-8"
             fields[name] = payload.decode(charset, errors="replace").strip()
@@ -79,20 +110,40 @@ def parse_multipart_form(content_type: str, body: bytes) -> tuple[dict[str, str]
     return fields, files
 
 
-def _estimate_cost_cny(provider: str, prompt_tokens: int, completion_tokens: int) -> float:
-    """按主流公开单价粗略估算人民币成本（仅供界面与评测参考）。"""
+def parse_multipart_form(content_type: str, body: bytes) -> tuple[dict[str, str], dict[str, UploadedFile]]:
+    """兼容单文件字典接口：每个文件字段取最后一次上传项（单文件上传与旧测试零改动兼容）。"""
+    fields, multi_files = parse_multipart_form_multi(content_type, body)
+    single_files = {k: v[-1] for k, v in multi_files.items() if v}
+    return fields, single_files
+
+
+def _estimate_cost(
+    provider: str, model: str, prompt_tokens: int, completion_tokens: int
+) -> dict[str, float | None]:
+    """按公开价格粗估，沿用各供应商的计价货币。"""
+    if provider in USD_PRICED_PROVIDERS:
+        return {"cost_usd": estimate_cost_usd(provider, model, prompt_tokens, completion_tokens)}
     if provider == "ollama":
-        return 0.0
+        return {"cost_cny": 0.0}
     if provider == "zhipu":
         # 智谱轻量模型估算：输入 1 元/百万，输出 4 元/百万
         cost = (prompt_tokens * 1.0 + completion_tokens * 4.0) / 1_000_000
-        return round(cost, 4)
-    # DeepSeek V3 标准价估算：输入 2 元/百万，输出 8 元/百万
-    cost = (prompt_tokens * 2.0 + completion_tokens * 8.0) / 1_000_000
-    return round(cost, 4)
+    else:
+        # DeepSeek V3 标准价估算：输入 2 元/百万，输出 8 元/百万
+        cost = (prompt_tokens * 2.0 + completion_tokens * 8.0) / 1_000_000
+    return {"cost_cny": round(cost, 4)}
 
 
-def _save_and_parse(upload: UploadedFile, *, doc_id: str, tmp_dir: Path) -> list[Page]:
+def _save_and_parse(
+    upload: UploadedFile,
+    *,
+    doc_id: str,
+    tmp_dir: Path,
+    ocr_mode: str = "auto",
+    max_ocr_pages: int | None = None,
+    job_id: str | None = None,
+    label: str = "",
+) -> list[Page]:
     suffix = Path(upload.filename).suffix.lower()
     if suffix == ".doc":
         raise ValueError(f"暂不支持旧版二进制 .doc 文件（{upload.filename}），请先另存为 .docx 或 .pdf")
@@ -103,12 +154,109 @@ def _save_and_parse(upload: UploadedFile, *, doc_id: str, tmp_dir: Path) -> list
 
     safe_path = tmp_dir / f"{doc_id}{suffix}"
     safe_path.write_bytes(upload.content)
-    pages = parse_document(safe_path, doc_id=doc_id)
+    orig_name = Path(upload.filename).name
+    effective_mode = "off" if (doc_id == "T" and suffix == ".docx") else ocr_mode
+
+    def _on_progress(cur: int, total: int, ocr_cnt: int) -> None:
+        tag = label or orig_name
+        ocr_s = f"，已离线OCR {ocr_cnt} 页" if ocr_cnt else ""
+        _update_job_status(job_id, f"正在解析「{tag}」第 {cur}/{total} 页{ocr_s}…")
+
+    _update_job_status(job_id, f"正在解析「{label or orig_name}」…")
+    raw_pages = parse_document(
+        safe_path,
+        doc_id=doc_id,
+        enable_ocr=(effective_mode != "off"),
+        ocr_mode=effective_mode,
+        max_ocr_pages=max_ocr_pages,
+        progress_cb=_on_progress if suffix == ".pdf" else None,
+    )
+    pages = [
+        pg.model_copy(update={"source_file": orig_name, "file_page_no": pg.file_page_no or pg.page_no})
+        for pg in raw_pages
+    ]
     if not any(pg.text.strip() for pg in pages):
         raise ValueError(
-            f"文件「{upload.filename}」未提取到可识别文字，可能是纯图片扫描件（v1 暂不含 OCR）。"
+            f"文件「{upload.filename}」未提取到可识别文字（已自动尝试离线 OCR 仍无有效内容，请检查文件是否空白或加密）。"
         )
     return pages
+
+
+def _resolve_bid_uploads(
+    files: dict[str, UploadedFile],
+    bid_files: list[UploadedFile] | None = None,
+) -> list[UploadedFile]:
+    if bid_files:
+        return list(bid_files)
+    if "bid" in files and files["bid"] is not None:
+        raw = files["bid"]
+        return list(raw) if isinstance(raw, list) else [raw]
+    return []
+
+
+def _save_and_parse_bid_volumes(
+    bid_uploads: list[UploadedFile],
+    *,
+    tmp_dir: Path,
+    job_id: str | None = None,
+) -> tuple[list[Page], dict[str, str], list[dict], str, int]:
+    """解析 1 份或多份投标分册（报价函 / 商务 / 技术），优先分配 OCR 预算给报价与商务分册并合并页空间。"""
+    try:
+        total_ocr_budget = max(0, int(os.getenv("BIDCHECK_MAX_OCR_PAGES", str(_DEFAULT_MAX_OCR_PAGES))))
+    except ValueError:
+        total_ocr_budget = _DEFAULT_MAX_OCR_PAGES
+
+    # 预先按 报价 -> 商务 -> 技术 排序，确保有限 OCR 预算优先覆盖最关键的报价与商务证照页
+    indexed_uploads = list(enumerate(bid_uploads))
+    indexed_uploads.sort(key=lambda item: (volume_sort_bucket(Path(item[1].filename).name), item[0]))
+
+    remaining_budget = total_ocr_budget
+    parsed_vols: list[tuple[str, list[Page]]] = []
+    total_vols = len(indexed_uploads)
+    for idx, (_, up) in enumerate(indexed_uploads, start=1):
+        orig_name = Path(up.filename).name
+        bucket = volume_sort_bucket(orig_name)
+        # 技术分册多为数百页施工组织设计、CAD 图与现场照片，仅对整页纯扫描页做 OCR，避免对长图文页插图爆刷 OCR
+        vol_ocr_mode = "scan_only" if bucket == 2 else "auto"
+        vol_pages = _save_and_parse(
+            up,
+            doc_id=f"B_vol{idx}",
+            tmp_dir=tmp_dir,
+            ocr_mode=vol_ocr_mode,
+            max_ocr_pages=remaining_budget,
+            job_id=job_id,
+            label=f"投标分册 {idx}/{total_vols} · {orig_name}",
+        )
+        used_in_vol = sum(1 for pg in vol_pages if pg.ocr_used)
+        remaining_budget = max(0, remaining_budget - used_in_vol)
+        parsed_vols.append((orig_name, vol_pages))
+
+    merged_pages, bid_labels = merge_bid_volumes(parsed_vols, doc_id="B")
+    ocr_skipped = sum(1 for pg in merged_pages if "已达本次极速离线 OCR 上限" in pg.text)
+
+    # 按合并后的实际顺序汇总各分册统计（页数区间、OCR 页数）
+    vol_summaries: list[dict] = []
+    for pg in merged_pages:
+        vname = pg.source_file or "投标文件"
+        if not vol_summaries or vol_summaries[-1]["name"] != vname:
+            vol_summaries.append(
+                {
+                    "name": vname,
+                    "pages": 1,
+                    "ocr_pages": 1 if pg.ocr_used else 0,
+                    "start_page": pg.page_no,
+                    "end_page": pg.page_no,
+                }
+            )
+        else:
+            cur = vol_summaries[-1]
+            cur["pages"] += 1
+            cur["ocr_pages"] += 1 if pg.ocr_used else 0
+            cur["end_page"] = pg.page_no
+
+    ordered_names = [v["name"] for v in vol_summaries]
+    display_name = ordered_names[0] if len(ordered_names) == 1 else " + ".join(ordered_names)
+    return merged_pages, bid_labels, vol_summaries, display_name, ocr_skipped
 
 
 def handle_health() -> dict:
@@ -121,10 +269,13 @@ def handle_health() -> dict:
         "default_provider": default_prov,
         "providers": list(PROVIDERS),
         "configured_providers": configured,
+        "ocr_available": is_ocr_available(),
+        "multi_bid_supported": True,
         "methods": [
-            {"id": "long-context", "name": "长上下文 (long-context)", "ready": True},
-            {"id": "rag", "name": "RAG 检索 + 规则 (W4 排期)", "ready": False},
-            {"id": "agent", "name": "Agent 工具调用 (W4 排期)", "ready": False},
+            {"id": "long-context", "name": "长上下文基线 (long-context)", "ready": True},
+            {"id": "rule+long-context", "name": "规则引擎 + 长上下文", "ready": True},
+            {"id": "rag", "name": "混合检索 RAG + 规则", "ready": True},
+            {"id": "agent", "name": "多步工具调用 Agent + 规则", "ready": True},
         ],
         "categories": [c.name for c in ALL_CATEGORIES],
     }
@@ -277,12 +428,22 @@ def handle_extract_request(
         raise ValueError("请先上传招标文件（.pdf 或 .docx）")
 
     provider = fields.get("provider") or None
+    job_id = fields.get("job_id") or ""
     t0 = time.perf_counter()
 
     with tempfile.TemporaryDirectory(prefix="bidcheck_") as tmp:
         tmp_dir = Path(tmp)
         tender_up = files["tender"]
-        tender_pages = _save_and_parse(tender_up, doc_id="T", tmp_dir=tmp_dir)
+        tender_pages = _save_and_parse(
+            tender_up,
+            doc_id="T",
+            tmp_dir=tmp_dir,
+            ocr_mode="scan_only",
+            max_ocr_pages=12,
+            job_id=job_id,
+            label=f"招标文件 · {Path(tender_up.filename).name}",
+        )
+        _update_job_status(job_id, f"正在从招标文件（{len(tender_pages)} 页）抽取 18+1 类核验条款…")
         client = llm or LLM(provider)
         ext = extract_from_pages(
             tender_pages,
@@ -293,6 +454,13 @@ def handle_extract_request(
     elapsed = round(time.perf_counter() - t0, 1)
     tokens = ext.prompt_tokens + ext.completion_tokens
     page_map = {f"T-{pg.page_no}": pg.text for pg in tender_pages}
+    tender_ocr_n = sum(1 for pg in tender_pages if pg.ocr_used)
+    page_labels = {
+        f"T-{pg.page_no}": f"{tender_up.filename} · 第 {pg.page_no} 页"
+        + (" · 扫描OCR" if pg.ocr_used else "")
+        for pg in tender_pages
+    }
+    notice = f"已对招标文件 {tender_ocr_n} 页扫描内容自动执行离线 OCR 识别。" if tender_ocr_n else ""
 
     return {
         "meta": {
@@ -301,17 +469,19 @@ def handle_extract_request(
             "bid_name": "",
             "tender_pages": len(tender_pages),
             "bid_pages": 0,
+            "ocr_pages": tender_ocr_n,
             "tender_meta": ext.meta.model_dump(),
             "provider": ext.provider,
             "model": ext.model,
             "tokens": tokens,
             "prompt_tokens": ext.prompt_tokens,
             "completion_tokens": ext.completion_tokens,
-            "cost_cny": _estimate_cost_cny(ext.provider, ext.prompt_tokens, ext.completion_tokens),
+            **_estimate_cost(ext.provider, ext.model, ext.prompt_tokens, ext.completion_tokens),
             "seconds": elapsed,
-            "notice": "",
+            "notice": notice,
         },
         "pages": page_map,
+        "page_labels": page_labels,
         "requirements": [r.model_dump() for r in ext.requirements],
         "results": [],
     }
@@ -321,21 +491,33 @@ def handle_check_request(
     fields: dict[str, str],
     files: dict[str, UploadedFile],
     *,
+    bid_files: list[UploadedFile] | None = None,
     llm: LLM | None = None,
 ) -> dict:
-    if "tender" not in files or "bid" not in files:
-        raise ValueError("核验模式需同时上传「招标文件」与「投标文件」")
+    bid_uploads = _resolve_bid_uploads(files, bid_files)
+    if "tender" not in files or not bid_uploads:
+        raise ValueError("核验模式需同时上传「招标文件」与至少 1 份「投标文件（支持报价/商务/技术三分册同传）」")
 
     provider = fields.get("provider") or None
     requested_method = fields.get("method") or "long-context"
+    job_id = fields.get("job_id") or ""
     t0 = time.perf_counter()
 
     with tempfile.TemporaryDirectory(prefix="bidcheck_") as tmp:
         tmp_dir = Path(tmp)
         tender_up = files["tender"]
-        bid_up = files["bid"]
-        tender_pages = _save_and_parse(tender_up, doc_id="T", tmp_dir=tmp_dir)
-        bid_pages = _save_and_parse(bid_up, doc_id="B", tmp_dir=tmp_dir)
+        tender_pages = _save_and_parse(
+            tender_up,
+            doc_id="T",
+            tmp_dir=tmp_dir,
+            ocr_mode="scan_only",
+            max_ocr_pages=12,
+            job_id=job_id,
+            label=f"招标文件 · {Path(tender_up.filename).name}",
+        )
+        bid_pages, bid_labels, bid_volumes, bid_display_name, ocr_skipped = (
+            _save_and_parse_bid_volumes(bid_uploads, tmp_dir=tmp_dir, job_id=job_id)
+        )
 
         client = llm or LLM(provider)
         preset_raw = fields.get("preset_requirements") or ""
@@ -358,6 +540,7 @@ def handle_check_request(
             ext_provider, ext_model = client.provider, client.model
             ext_meta = TenderMeta()
         else:
+            _update_job_status(job_id, f"正在从招标文件（{len(tender_pages)} 页）抽取 18+1 类核验条款…")
             ext = extract_from_pages(
                 tender_pages,
                 llm=client,
@@ -368,7 +551,15 @@ def handle_check_request(
             ext_provider, ext_model = ext.provider, ext.model
             ext_meta = ext.meta
 
-        jdg = judge_long_context(
+        effective_req_method = (
+            requested_method if requested_method in SUPPORTED_METHODS else "long-context"
+        )
+        _update_job_status(
+            job_id,
+            f"文档解析完成（招标 {len(tender_pages)} 页 / 投标 {len(bid_pages)} 页），正在用 [{effective_req_method} · {client.provider}] 逐条核验 {len(reqs)} 项要求…",
+        )
+        jdg = run_judge_method(
+            effective_req_method,
             reqs,
             bid_pages,
             llm=client,
@@ -379,26 +570,45 @@ def handle_check_request(
     elapsed = round(time.perf_counter() - t0, 1)
     p_tok = ext_p_tok + jdg.prompt_tokens
     c_tok = ext_c_tok + jdg.completion_tokens
+    ocr_total = sum(1 for pg in tender_pages if pg.ocr_used) + sum(
+        1 for pg in bid_pages if pg.ocr_used
+    )
     notices: list[str] = []
+    if len(bid_volumes) > 1:
+        vol_desc = " → ".join(f"{v['name']}({v['pages']}页)" for v in bid_volumes)
+        notices.append(f"已按标准顺序联合解析 {len(bid_volumes)} 份投标分册：{vol_desc}。")
+    if ocr_total > 0:
+        notices.append(f"已对 {ocr_total} 页扫描件/证照贴图自动执行离线 OCR 识别。")
+    if ocr_skipped > 0:
+        notices.append(
+            f"另有 {ocr_skipped} 页纯图扫描页因达到单次 {os.getenv('BIDCHECK_MAX_OCR_PAGES', str(_DEFAULT_MAX_OCR_PAGES))} 页极速 OCR 上限已跳过（可设 BIDCHECK_MAX_OCR_PAGES 调高）。"
+        )
     if preset_raw:
         notices.append(f"已直接复用你刚才抽取并确认的 {len(reqs)} 条招标核验条款（跳过重复抽取）。")
-    if requested_method != "long-context":
-        notices.append(
-            f"所选「{requested_method}」方案排期在 W4 实现，本次已自动使用 long-context 基线完成真实核验。"
-        )
+    if requested_method not in SUPPORTED_METHODS:
+        notices.append(f"未知核验方案「{requested_method}」，已回退至 long-context 基线。")
     if jdg.truncated_bid:
-        notices.append("投标文件总字数超出长上下文安全窗口，末尾部分页面已被截断。")
+        notices.append("投标文件总字数超出长上下文安全窗口，末尾部分页面已被截断（建议切换 RAG 或 Agent 方案）。")
 
     page_map = {f"T-{pg.page_no}": pg.text for pg in tender_pages}
     page_map.update({f"B-{pg.page_no}": pg.text for pg in bid_pages})
+    page_labels = {
+        f"T-{pg.page_no}": f"{tender_up.filename} · 第 {pg.page_no} 页"
+        + (" · 扫描OCR" if pg.ocr_used else "")
+        for pg in tender_pages
+    }
+    page_labels.update(bid_labels)
 
     return {
         "meta": {
             "mode": "check",
             "tender_name": tender_up.filename,
-            "bid_name": bid_up.filename,
+            "bid_name": bid_display_name,
+            "bid_volumes": bid_volumes,
             "tender_pages": len(tender_pages),
             "bid_pages": len(bid_pages),
+            "ocr_pages": ocr_total,
+            "ocr_skipped": ocr_skipped,
             "tender_meta": ext_meta.model_dump(),
             "provider": jdg.provider or ext_provider,
             "model": jdg.model or ext_model,
@@ -407,11 +617,12 @@ def handle_check_request(
             "tokens": p_tok + c_tok,
             "prompt_tokens": p_tok,
             "completion_tokens": c_tok,
-            "cost_cny": _estimate_cost_cny(ext_provider, p_tok, c_tok),
+            **_estimate_cost(ext_provider, ext_model, p_tok, c_tok),
             "seconds": elapsed,
             "notice": " ".join(notices),
         },
         "pages": page_map,
+        "page_labels": page_labels,
         "requirements": [r.model_dump() for r in reqs],
         "results": [r.model_dump() for r in jdg.results],
     }
@@ -460,6 +671,7 @@ def handle_compare_request(
     fields: dict[str, str],
     files: dict[str, UploadedFile],
     *,
+    bid_files: list[UploadedFile] | None = None,
     llms: dict[str, LLM] | None = None,
     labels_dir: Path | None = None,
 ) -> dict:
@@ -481,17 +693,44 @@ def handle_compare_request(
             raise ValueError(f"找不到指定的真值文件: {gold_name}")
         gold_reqs = load_verified_requirements(gold_path)
 
-    has_bid = "bid" in files
+    job_id = fields.get("job_id") or ""
+    bid_uploads = _resolve_bid_uploads(files, bid_files)
+    has_bid = len(bid_uploads) > 0
+    bid_labels: dict[str, str] = {}
+    bid_volumes: list[dict] = []
+    bid_display_name = ""
+    ocr_skipped = 0
+
     with tempfile.TemporaryDirectory(prefix="bidcheck_cmp_") as tmp:
         tmp_dir = Path(tmp)
         tender_up = files["tender"]
-        tender_pages = _save_and_parse(tender_up, doc_id="T", tmp_dir=tmp_dir)
-        bid_pages = (
-            _save_and_parse(files["bid"], doc_id="B", tmp_dir=tmp_dir) if has_bid else []
+        tender_pages = _save_and_parse(
+            tender_up,
+            doc_id="T",
+            tmp_dir=tmp_dir,
+            ocr_mode="scan_only",
+            max_ocr_pages=12,
+            job_id=job_id,
+            label=f"招标文件 · {Path(tender_up.filename).name}",
         )
+        if has_bid:
+            bid_pages, bid_labels, bid_volumes, bid_display_name, ocr_skipped = (
+                _save_and_parse_bid_volumes(bid_uploads, tmp_dir=tmp_dir, job_id=job_id)
+            )
+        else:
+            bid_pages = []
 
     page_map = {f"T-{pg.page_no}": pg.text for pg in tender_pages}
     page_map.update({f"B-{pg.page_no}": pg.text for pg in bid_pages})
+    page_labels = {
+        f"T-{pg.page_no}": f"{tender_up.filename} · 第 {pg.page_no} 页"
+        + (" · 扫描OCR" if pg.ocr_used else "")
+        for pg in tender_pages
+    }
+    page_labels.update(bid_labels)
+    ocr_total = sum(1 for pg in tender_pages if pg.ocr_used) + sum(
+        1 for pg in bid_pages if pg.ocr_used
+    )
 
     # ---- 模式 A：单传招标文件 -> 多模型抽取横向对比 ----
     if not has_bid:
@@ -499,8 +738,9 @@ def handle_compare_request(
         extracted_sets: list[tuple[str, list[Requirement]]] = []
         gold_texts = [g.text for g in gold_reqs] if gold_reqs else None
 
-        for prov in provs:
+        for idx_p, prov in enumerate(provs, start=1):
             run_id = prov
+            _update_job_status(job_id, f"正在对比抽取效果 [{prov}] ({idx_p}/{len(provs)})…")
             try:
                 client = (llms or {}).get(prov) or LLM(prov)
                 ext = extract_from_pages(
@@ -516,7 +756,7 @@ def handle_compare_request(
                     "dq_count": sum(1 for r in ext.requirements if r.is_disqualifying),
                     "seconds": round(ext.latency_s, 2),
                     "tokens": tok,
-                    "cost_cny": _estimate_cost_cny(prov, ext.prompt_tokens, ext.completion_tokens),
+                    **_estimate_cost(prov, ext.model, ext.prompt_tokens, ext.completion_tokens),
                 }
                 if gold_texts is not None:
                     row["score"] = score_extraction_lists(
@@ -532,20 +772,25 @@ def handle_compare_request(
             "mode": "extract_compare",
             "tender_name": tender_up.filename,
             "tender_pages": len(tender_pages),
+            "ocr_pages": ocr_total,
             "gold_file": gold_name,
             "gold_count": len(gold_reqs) if gold_reqs else 0,
             "runs": runs,
             "clusters": clusters,
             "pages": page_map,
+            "page_labels": page_labels,
         }
 
     # ---- 模式 B：双传招投标文件 -> (核验方案 × 模型) 横向对比 ----
-    bid_up = files["bid"]
     if gold_reqs is not None:
         base_reqs = gold_reqs
         req_source = f"真值文件 {gold_name}（{len(base_reqs)} 条）"
     else:
         first_prov = provs[0]
+        _update_job_status(
+            job_id,
+            f"文档解析完成（招标 {len(tender_pages)} 页 / 投标 {len(bid_pages)} 页），正在由 {first_prov} 抽取公共核验条款…",
+        )
         base_client = (llms or {}).get(first_prov) or LLM(first_prov)
         ext = extract_from_pages(tender_pages, llm=base_client, source_file=tender_up.filename)
         base_reqs = ext.requirements
@@ -553,15 +798,26 @@ def handle_compare_request(
 
     runs = []
     matrix_by_req: dict[str, dict[str, dict]] = {r.req_id: {} for r in base_reqs}
+    total_combos = len(methods) * len(provs)
+    combo_idx = 0
 
     for method in methods:
         for prov in provs:
+            combo_idx += 1
             run_id = f"{method} · {prov}"
+            _update_job_status(
+                job_id,
+                f"正在执行第 {combo_idx}/{total_combos} 组对比：[{run_id}]（共 {len(base_reqs)} 条，投标 {len(bid_pages)} 页）…",
+            )
             try:
                 client = (llms or {}).get(prov) or LLM(prov)
-                # 目前已就绪 long-context；rag/agent 在 W4 接入同一路由
-                jdg = judge_long_context(
-                    base_reqs, bid_pages, llm=client, tender_doc_id="T", bid_doc_id="B"
+                jdg = run_judge_method(
+                    method,
+                    base_reqs,
+                    bid_pages,
+                    llm=client,
+                    tender_doc_id="T",
+                    bid_doc_id="B",
                 )
                 tok = jdg.prompt_tokens + jdg.completion_tokens
                 pass_n = sum(1 for r in jdg.results if r.verdict.value == "满足")
@@ -585,7 +841,7 @@ def handle_compare_request(
                         "dq_fail_n": dq_fail_n,
                         "seconds": round(jdg.latency_s, 2),
                         "tokens": tok,
-                        "cost_cny": _estimate_cost_cny(prov, jdg.prompt_tokens, jdg.completion_tokens),
+                        **_estimate_cost(prov, jdg.model, jdg.prompt_tokens, jdg.completion_tokens),
                     }
                 )
                 for r in jdg.results:
@@ -622,14 +878,18 @@ def handle_compare_request(
     return {
         "mode": "check_compare",
         "tender_name": tender_up.filename,
-        "bid_name": bid_up.filename,
+        "bid_name": bid_display_name,
+        "bid_volumes": bid_volumes,
         "tender_pages": len(tender_pages),
         "bid_pages": len(bid_pages),
+        "ocr_pages": ocr_total,
+        "ocr_skipped": ocr_skipped,
         "req_source": req_source,
         "disagree_count": disagree_cnt,
         "runs": runs,
         "items": items_out,
         "pages": page_map,
+        "page_labels": page_labels,
     }
 
 
@@ -673,6 +933,11 @@ class BidcheckHTTPHandler(SimpleHTTPRequestHandler):
         if route == "/api/progress":
             self._send_json(HTTPStatus.OK, handle_get_progress())
             return
+        if route == "/api/job_status":
+            qs = parse_qs(parsed_url.query)
+            jid = (qs.get("id") or [""])[0]
+            self._send_json(HTTPStatus.OK, handle_job_status(jid))
+            return
         super().do_GET()
 
     def do_POST(self) -> None:
@@ -686,7 +951,7 @@ class BidcheckHTTPHandler(SimpleHTTPRequestHandler):
             if length <= 0:
                 raise ValueError("请求体为空")
             if length > MAX_UPLOAD_BYTES:
-                raise ValueError("上传文件总大小超过 80MB 上限")
+                raise ValueError("上传文件总大小超过 160MB 上限")
 
             body = self.rfile.read(length)
             if route == "/api/save_gold":
@@ -699,14 +964,16 @@ class BidcheckHTTPHandler(SimpleHTTPRequestHandler):
                 return
 
             content_type = self.headers.get("Content-Type") or ""
-            fields, files = parse_multipart_form(content_type, body)
+            fields, multi_files = parse_multipart_form_multi(content_type, body)
+            single_files = {k: v[-1] for k, v in multi_files.items() if v}
+            bid_uploads = multi_files.get("bid") or []
 
             if route == "/api/extract":
-                data = handle_extract_request(fields, files)
+                data = handle_extract_request(fields, single_files)
             elif route == "/api/compare":
-                data = handle_compare_request(fields, files)
+                data = handle_compare_request(fields, single_files, bid_files=bid_uploads)
             else:
-                data = handle_check_request(fields, files)
+                data = handle_check_request(fields, single_files, bid_files=bid_uploads)
             self._send_json(HTTPStatus.OK, data)
         except (ValueError, TypeError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

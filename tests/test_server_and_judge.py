@@ -145,7 +145,6 @@ def test_server_extract_and_check_handlers_end_to_end() -> None:
     assert ext_resp["meta"]["mode"] == "extract_only"
     assert len(ext_resp["requirements"]) == 1
     assert "T-1" in ext_resp["pages"]
-
     chk_stub = _SequenceLLM(
         [
             {
@@ -180,12 +179,30 @@ def test_server_extract_and_check_handlers_end_to_end() -> None:
         llm=chk_stub,
     )
     assert chk_resp["meta"]["mode"] == "check"
-    assert "W4" in chk_resp["meta"]["notice"]
+    assert chk_resp["meta"]["effective_method"] == "rag"
+    assert chk_resp["meta"]["notice"] == ""
     assert chk_resp["results"][0]["verdict"] == "不满足"
     assert "B-1" in chk_resp["pages"]
 
     with pytest.raises(ValueError, match="暂不支持旧版二进制 .doc"):
         handle_extract_request({}, {"tender": UploadedFile("old.doc", b"123")}, llm=ext_stub)
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "expected_cost"),
+    [("openai", "gpt-6-luna", 0.00016), ("gemini", "gemini-3.1-flash-lite", 0.00045)],
+)
+def test_server_provider_cost_is_usd(provider, model, expected_cost) -> None:
+    stub = _SequenceLLM([{"requirements": []}])
+    stub.provider = provider
+    stub.model = model
+    response = handle_extract_request(
+        {"provider": provider},
+        {"tender": UploadedFile("tender.docx", _make_docx_bytes(["合成招标文件"]))},
+        llm=stub,
+    )
+    assert response["meta"]["cost_usd"] == pytest.approx(expected_cost)
+    assert response["meta"].get("cost_cny") is None
 
 
 def test_handle_save_gold_request(tmp_path: Path) -> None:

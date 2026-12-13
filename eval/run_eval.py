@@ -21,13 +21,14 @@ import json
 import re
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 
 from bidcheck.extract import extract_from_pages
 from bidcheck.gold import load_verified_requirements, score_extraction_lists
-from bidcheck.judge import judge_long_context
-from bidcheck.llm import LLM
+from bidcheck.judge import SUPPORTED_METHODS, run_judge_method
+from bidcheck.llm import LLM, USD_PRICED_PROVIDERS, estimate_cost_usd
 from bidcheck.parse import parse_document
 from bidcheck.schema import CheckResult, JudgeReport, Page, Requirement, Verdict
 
@@ -41,30 +42,33 @@ _WS_PUNCT_RE = re.compile(r"[\s\u3000|↵，,。；;：:、（）()【】\[\]《
 JudgeRunner = Callable[[list[Requirement], list[Page], LLM, str, str], JudgeReport]
 
 
-def _run_long_context(
-    requirements: list[Requirement],
-    bid_pages: list[Page],
-    llm: LLM,
-    tender_doc_id: str,
-    bid_doc_id: str,
-) -> JudgeReport:
-    return judge_long_context(
-        requirements,
-        bid_pages,
-        llm=llm,
-        batch_size=16,
-        tender_doc_id=tender_doc_id,
-        bid_doc_id=bid_doc_id,
-    )
+def _make_method_runner(method_id: str) -> JudgeRunner:
+    def _runner(
+        requirements: list[Requirement],
+        bid_pages: list[Page],
+        llm: LLM,
+        tender_doc_id: str,
+        bid_doc_id: str,
+    ) -> JudgeReport:
+        return run_judge_method(
+            method_id,
+            requirements,
+            bid_pages,
+            llm=llm,
+            tender_doc_id=tender_doc_id,
+            bid_doc_id=bid_doc_id,
+        )
+
+    return _runner
 
 
-METHOD_RUNNERS: dict[str, JudgeRunner] = {
-    "long-context": _run_long_context,
-}
+METHOD_RUNNERS: dict[str, JudgeRunner] = {m: _make_method_runner(m) for m in SUPPORTED_METHODS}
 
 
-def estimate_cost_cny(provider: str, prompt_tokens: int, completion_tokens: int) -> float:
+def estimate_cost_cny(provider: str, prompt_tokens: int, completion_tokens: int) -> float | None:
     """按主流公开 API 单价估算人民币成本（元）。"""
+    if provider in USD_PRICED_PROVIDERS:
+        return None
     if provider == "ollama":
         return 0.0
     if provider == "zhipu":
@@ -72,6 +76,12 @@ def estimate_cost_cny(provider: str, prompt_tokens: int, completion_tokens: int)
         return round((prompt_tokens * 1.0 + completion_tokens * 4.0) / 1_000_000, 5)
     # DeepSeek V3 标准价：输入 2 元/M、输出 8 元/M
     return round((prompt_tokens * 2.0 + completion_tokens * 8.0) / 1_000_000, 5)
+
+
+def _format_cost(cny: float | None, usd: float | None) -> str:
+    if usd is not None:
+        return f"${usd:.6f}"
+    return f"¥{cny:.4f}" if cny is not None else "—"
 
 
 def _norm_for_grounding(text: str) -> str:
@@ -373,7 +383,8 @@ def score_combo_predictions(
         grounded_evidence_count / results_with_evidence if results_with_evidence else 0.0
     )
     exact_accuracy = (tp + tn) / total_points if total_points else 0.0
-    total_cost = estimate_cost_cny(provider, total_prompt_tokens, total_completion_tokens)
+    cost_cny = estimate_cost_cny(provider, total_prompt_tokens, total_completion_tokens)
+    cost_usd = estimate_cost_usd(provider, model_name, total_prompt_tokens, total_completion_tokens)
 
     return {
         "provider": provider,
@@ -413,8 +424,13 @@ def score_combo_predictions(
             ),
             "total_latency_s": round(total_latency_s, 2),
             "avg_latency_per_bid_s": round(total_latency_s / case_count, 2),
-            "total_cost_cny": round(total_cost, 4),
-            "avg_cost_per_bid_cny": round(total_cost / case_count, 4),
+            "total_cost_cny": round(cost_cny, 4) if cost_cny is not None else None,
+            "avg_cost_per_bid_cny": round(cost_cny / case_count, 4) if cost_cny is not None else None,
+            **({
+                "total_cost_usd": round(cost_usd, 6) if cost_usd is not None else None,
+                "avg_cost_per_bid_usd": round(cost_usd / case_count, 6)
+                if cost_usd is not None else None,
+            } if provider in USD_PRICED_PROVIDERS else {}),
         },
         "attribution_counts": dict(
             sorted(attribution_counts.items(), key=lambda kv: (-kv[1], kv[0]))
@@ -431,8 +447,14 @@ def render_markdown_report(summary: dict) -> str:
     lines.append(
         f"- **生成时间**：`{summary['generated_at']}` | **运行批次**：`{summary['run_id']}`"
     )
+    pages_list = [c.get("bid_pages", 10) for c in summary.get("case_pages_meta", [])]
+    page_desc = (
+        f"{pages_list[0]}"
+        if pages_list and min(pages_list) == max(pages_list)
+        else (f"{min(pages_list)}~{max(pages_list)}" if pages_list else "多")
+    )
     lines.append(
-        f"- **评测规模**：`{summary['case_count']}` 份 10 页合成投标变体 × "
+        f"- **评测规模**：`{summary['case_count']}` 份 {page_desc} 页合成投标变体 × "
         f"`{summary['requirement_count']}` 条实质性要求 = **`{summary['total_eval_points']}` 个核验点** "
         f"（含 **`{summary['total_positive_defects']}` 个已知废标正样本** + `1` 份全合规阴性对照 `B00_clean`）"
     )
@@ -442,18 +464,19 @@ def render_markdown_report(summary: dict) -> str:
     if extractions:
         lines.append("## 一、招标条款抽取基线（`T_syn_sggk.docx` 对齐真值）")
         lines.append("")
-        lines.append("| Provider | 模型 | 抽取数 / 真值数 | 精确率 (P) | 召回率 (R) | F1 | 耗时 (s) | 估算成本 (¥) |")
+        lines.append("| Provider | 模型 | 抽取数 / 真值数 | 精确率 (P) | 召回率 (R) | F1 | 耗时 (s) | 估算成本 |")
         lines.append("|---|---|---:|---:|---:|---:|---:|---:|")
         for ex in extractions:
             sc = ex["scores"]
+            cost = _format_cost(ex.get("cost_cny"), ex.get("cost_usd"))
             lines.append(
                 f"| `{ex['provider']}` | `{ex['model']}` | {sc['pred_n']} / {sc['gold_n']} | "
                 f"{sc['precision']*100:.1f}% | {sc['recall']*100:.1f}% | **{sc['f1']:.3f}** | "
-                f"{ex['latency_s']:.2f}s | ¥{ex['cost_cny']:.4f} |"
+                f"{ex['latency_s']:.2f}s | {cost} |"
             )
         lines.append("")
 
-    lines.append("## 二、合规核验核心指标对比（192 点端到端矩阵）")
+    lines.append(f"## 二、合规核验核心指标对比（{summary['total_eval_points']} 点端到端矩阵）")
     lines.append("")
     lines.append(
         "| 方案 | Provider / 模型 | 「不满足」召回率 | 「不满足」精确率 | 缺陷 F1 | 合规误报率 (FPR) | "
@@ -464,6 +487,7 @@ def render_markdown_report(summary: dict) -> str:
         m = cb["metrics"]
         c = cb["confusion"]
         u = cb["usage"]
+        cost = _format_cost(u.get("avg_cost_per_bid_cny"), u.get("avg_cost_per_bid_usd"))
         lines.append(
             f"| `{cb['method']}` | `{cb['provider']}` (`{cb['model']}`) | "
             f"**{m['defect_recall']*100:.1f}%** ({c['tp']}/{cb['total_defects']}) | "
@@ -471,7 +495,7 @@ def render_markdown_report(summary: dict) -> str:
             f"**{m['false_positive_rate']*100:.2f}%** ({c['fp_to_fail']}/{cb['total_compliant']}) | "
             f"{m['unknown_rate']*100:.1f}% | {m['defect_page_accuracy']*100:.1f}% | "
             f"{m['quote_grounding_rate']*100:.1f}% | {u['avg_latency_per_bid_s']:.2f}s | "
-            f"¥{u['avg_cost_per_bid_cny']:.4f} |"
+            f"{cost} |"
         )
     lines.append("")
 
@@ -498,7 +522,9 @@ def render_markdown_report(summary: dict) -> str:
         lines.append(f"### `{cb['method']}` × `{cb['provider']}` (`{cb['model']}`)")
         ac = cb["attribution_counts"]
         if not ac:
-            lines.append("- **零偏差（192/192 结论与缺陷页码全部精确命中）**")
+            lines.append(
+                f"- **零偏差（{cb['total_points']}/{cb['total_points']} 结论与缺陷页码全部精确命中）**"
+            )
             lines.append("")
             continue
         lines.append("")
@@ -538,6 +564,8 @@ def run_benchmark(
     run_id: str | None = None,
     eval_extract: bool = True,
     case_limit: int | None = None,
+    workers: int = 1,
+    cached_only: bool = False,
     llm_factory: Callable[[str], LLM] = LLM,
 ) -> dict:
     """运行整套合成评测集，支持断点续跑缓存并写出 JSON + Markdown 报告。"""
@@ -575,6 +603,8 @@ def run_benchmark(
             if ex_cache.is_file():
                 extraction_benchmarks.append(json.loads(ex_cache.read_text(encoding="utf-8")))
                 continue
+            if cached_only:
+                continue
             print(f"[抽取评测] provider={prov} 正在抽取 {manifest['tender_file']} ...", flush=True)
             client = llm_factory(prov)
             ex_rep = extract_from_pages(
@@ -601,6 +631,10 @@ def run_benchmark(
                     "f1": scores["f1"],
                 },
             }
+            if prov in USD_PRICED_PROVIDERS:
+                ex_item["cost_usd"] = estimate_cost_usd(
+                    prov, ex_item["model"], ex_rep.prompt_tokens, ex_rep.completion_tokens
+                )
             ex_cache.write_text(json.dumps(ex_item, ensure_ascii=False, indent=2), encoding="utf-8")
             extraction_benchmarks.append(ex_item)
 
@@ -611,9 +645,10 @@ def run_benchmark(
         runner = METHOD_RUNNERS[method]
 
         for prov in providers:
-            client = llm_factory(prov)
             reports_by_case: dict[str, JudgeReport] = {}
             total_cases = len(manifest["cases"])
+            pending_cases: list[tuple[int, dict, Path]] = []
+
             for idx, case in enumerate(manifest["cases"], start=1):
                 cid = case["case_id"]
                 cache_file = run_cache_dir / f"judge__{method}__{prov}__{cid}.json"
@@ -624,18 +659,47 @@ def run_benchmark(
                         f"  [{idx}/{total_cases}] 复用缓存 {method} × {prov} -> {cid}",
                         flush=True,
                     )
-                    continue
+                else:
+                    pending_cases.append((idx, case, cache_file))
 
+            if cached_only and pending_cases:
+                continue
+
+            def _exec_one(
+                item: tuple[int, dict, Path],
+                *,
+                _p: str = prov,
+                _m: str = method,
+                _r: JudgeRunner = runner,
+                _tc: int = total_cases,
+            ) -> tuple[str, JudgeReport]:
+                idx, case, cache_file = item
+                cid = case["case_id"]
+                local_client = llm_factory(_p)
                 t0 = time.perf_counter()
                 print(
-                    f"  [{idx}/{total_cases}] 运行核验 {method} × {prov} -> {cid} ...",
+                    f"  [{idx}/{_tc}] 运行核验 {_m} × {_p} -> {cid} ...",
                     flush=True,
                 )
-                rep = runner(requirements, bid_pages_by_case[cid], client, "T", cid)
+                rep = _r(requirements, bid_pages_by_case[cid], local_client, "T", cid)
                 cache_file.write_text(rep.model_dump_json(indent=2), encoding="utf-8")
-                reports_by_case[cid] = rep
                 dt = time.perf_counter() - t0
-                print(f"      完成 ({dt:.2f}s, tokens={rep.prompt_tokens}+{rep.completion_tokens})", flush=True)
+                print(
+                    f"      完成 {_m}×{_p}->{cid} ({dt:.2f}s, tokens={rep.prompt_tokens}+{rep.completion_tokens})",
+                    flush=True,
+                )
+                return cid, rep
+
+            if max(1, workers) == 1 or len(pending_cases) <= 1:
+                for item in pending_cases:
+                    cid, rep = _exec_one(item)
+                    reports_by_case[cid] = rep
+            else:
+                with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+                    futs = [pool.submit(_exec_one, item) for item in pending_cases]
+                    for fut in as_completed(futs):
+                        cid, rep = fut.result()
+                        reports_by_case[cid] = rep
 
             combo_summary = score_combo_predictions(
                 manifest=manifest,
@@ -653,6 +717,10 @@ def run_benchmark(
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "requirement_count": len(requirements),
         "case_count": len(manifest["cases"]),
+        "case_pages_meta": [
+            {"case_id": c["case_id"], "bid_pages": c.get("bid_pages", 10)}
+            for c in manifest["cases"]
+        ],
         "total_eval_points": len(manifest["cases"]) * len(requirements),
         "total_positive_defects": manifest["total_positive_defects"],
         "extraction_benchmarks": extraction_benchmarks,
@@ -687,7 +755,7 @@ def main() -> None:
         "--providers",
         type=str,
         default="deepseek",
-        help="逗号分隔的模型提供商列表，如 deepseek,zhipu",
+        help="逗号分隔的模型提供商列表，如 deepseek,zhipu,openai,gemini",
     )
     parser.add_argument(
         "--methods",
@@ -712,6 +780,17 @@ def main() -> None:
         default=None,
         help="仅运行前 N 份投标变体（快速冒烟调试用）",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=4,
+        help="并发执行的投标样本线程数（默认 4）",
+    )
+    parser.add_argument(
+        "--cached-only",
+        action="store_true",
+        help="仅汇总当前 run-id 目录中已完整落盘的 (方案×模型) 组合，不发起新网络请求",
+    )
     args = parser.parse_args()
 
     providers = [p.strip() for p in args.providers.split(",") if p.strip()]
@@ -724,18 +803,21 @@ def main() -> None:
         run_id=args.run_id,
         eval_extract=not args.no_extract,
         case_limit=args.case_limit,
+        workers=args.workers,
+        cached_only=args.cached_only,
     )
     print("\n=== 评测汇总完成 ===")
     for cb in summary["combinations"]:
         m = cb["metrics"]
         u = cb["usage"]
+        cost = _format_cost(u.get("avg_cost_per_bid_cny"), u.get("avg_cost_per_bid_usd"))
         print(
             f"[{cb['method']} × {cb['provider']} ({cb['model']})]\n"
             f"  缺陷召回率: {m['defect_recall']*100:.1f}% | 缺陷精确率: {m['defect_precision']*100:.1f}% | "
             f"F1: {m['defect_f1']:.3f}\n"
             f"  合规误报率: {m['false_positive_rate']*100:.2f}% | 无法判断率: {m['unknown_rate']*100:.1f}%\n"
             f"  缺陷页码准确率: {m['defect_page_accuracy']*100:.1f}% | 引文原真率: {m['quote_grounding_rate']*100:.1f}%\n"
-            f"  单份均耗: {u['avg_latency_per_bid_s']:.2f}s | 单份估算成本: ¥{u['avg_cost_per_bid_cny']:.4f}"
+            f"  单份均耗: {u['avg_latency_per_bid_s']:.2f}s | 单份估算成本: {cost}"
         )
 
 

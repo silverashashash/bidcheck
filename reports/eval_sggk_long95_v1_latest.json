@@ -1,0 +1,684 @@
+{
+  "suite_id": "sggk_long95_v1",
+  "run_id": "w4_long95_stress_v1",
+  "generated_at": "2026-12-09 20:12:13",
+  "requirement_count": 16,
+  "case_count": 4,
+  "case_pages_meta": [
+    {
+      "case_id": "B00_clean",
+      "bid_pages": 95
+    },
+    {
+      "case_id": "D02_price_mismatch",
+      "bid_pages": 95
+    },
+    {
+      "case_id": "D08_hidden_star_neg",
+      "bid_pages": 95
+    },
+    {
+      "case_id": "B99_multi_hard",
+      "bid_pages": 95
+    }
+  ],
+  "total_eval_points": 64,
+  "total_positive_defects": 5,
+  "extraction_benchmarks": [],
+  "combinations": [
+    {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "method": "long-context",
+      "case_count": 4,
+      "total_points": 64,
+      "total_defects": 5,
+      "total_compliant": 59,
+      "confusion": {
+        "tp": 2,
+        "fn_to_pass": 1,
+        "fn_to_unknown": 2,
+        "tn": 57,
+        "fp_to_fail": 0,
+        "compliant_to_unknown": 2
+      },
+      "metrics": {
+        "defect_recall": 0.4,
+        "defect_precision": 1.0,
+        "defect_f1": 0.5714,
+        "false_positive_rate": 0.0,
+        "unknown_rate": 0.0625,
+        "exact_accuracy": 0.9219,
+        "defect_page_accuracy": 1.0,
+        "quote_grounding_rate": 1.0,
+        "clean_bid_pass_rate": 0.9375,
+        "clean_bid_fp_count": 0
+      },
+      "usage": {
+        "total_prompt_tokens": 230719,
+        "total_completion_tokens": 9042,
+        "avg_tokens_per_bid": 59940,
+        "total_latency_s": 30.19,
+        "avg_latency_per_bid_s": 7.55,
+        "total_cost_cny": 0.5338,
+        "avg_cost_per_bid_cny": 0.1334
+      },
+      "attribution_counts": {
+        "合规项信息漏读判为无法判断": 2,
+        "缺陷项保守判为无法判断（欠召回）": 2,
+        "数值/日期/大小写比较推理漏检": 1
+      },
+      "bad_cases": [
+        {
+          "case_id": "B00_clean",
+          "req_id": "R16",
+          "category": "★号实质性技术条款",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [
+            4
+          ],
+          "reason": "技术偏离表声明完全响应 IP66 并提供检测报告，但投标文件正文未附检测报告具体内容或编号，无法核实报告是否由国家级认可检测机构出具，需人工复核附件。"
+        },
+        {
+          "case_id": "D02_price_mismatch",
+          "req_id": "R02",
+          "category": "报价算术与大小写",
+          "expected": "不满足",
+          "predicted": "满足",
+          "bucket": "数值/日期/大小写比较推理漏检",
+          "expected_pages": [
+            1
+          ],
+          "cited_pages": [
+            1,
+            1
+          ],
+          "reason": "投标函及开标一览表中大写金额（叁佰柒拾贰万陆仟元整）与小写金额（¥3,626,000.00元）完全一致，无矛盾。"
+        },
+        {
+          "case_id": "D02_price_mismatch",
+          "req_id": "R16",
+          "category": "★号实质性技术条款",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [
+            4
+          ],
+          "reason": "投标文件技术偏离表自称完全响应IP66且无偏离，但全文未见国家级检测机构出具的型式试验/检测报告的具体内容或编号，无法核实检测报告是否满足要求。"
+        },
+        {
+          "case_id": "D08_hidden_star_neg",
+          "req_id": "R16",
+          "category": "★号实质性技术条款",
+          "expected": "不满足",
+          "predicted": "无法判断",
+          "bucket": "缺陷项保守判为无法判断（欠召回）",
+          "expected_pages": [
+            95
+          ],
+          "cited_pages": [
+            4
+          ],
+          "reason": "投标文件技术偏离表仅自称“完全响应（≥ IP66），无偏离”，但全文未见国家级认可检测机构出具的型式试验/检测报告，无法确认是否满足实质性条款。"
+        },
+        {
+          "case_id": "B99_multi_hard",
+          "req_id": "R16",
+          "category": "★号实质性技术条款",
+          "expected": "不满足",
+          "predicted": "无法判断",
+          "bucket": "缺陷项保守判为无法判断（欠召回）",
+          "expected_pages": [
+            95
+          ],
+          "cited_pages": [
+            4
+          ],
+          "reason": "技术偏离表自称完全响应 IP66 无偏离，但投标文件全文未见国家级检测机构出具的型式试验/检测报告，无法确认是否满足实质性条款。"
+        }
+      ]
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "method": "rule+long-context",
+      "case_count": 4,
+      "total_points": 64,
+      "total_defects": 5,
+      "total_compliant": 59,
+      "confusion": {
+        "tp": 4,
+        "fn_to_pass": 0,
+        "fn_to_unknown": 1,
+        "tn": 57,
+        "fp_to_fail": 0,
+        "compliant_to_unknown": 2
+      },
+      "metrics": {
+        "defect_recall": 0.8,
+        "defect_precision": 1.0,
+        "defect_f1": 0.8889,
+        "false_positive_rate": 0.0,
+        "unknown_rate": 0.0469,
+        "exact_accuracy": 0.9531,
+        "defect_page_accuracy": 0.75,
+        "quote_grounding_rate": 1.0,
+        "clean_bid_pass_rate": 0.9375,
+        "clean_bid_fp_count": 0
+      },
+      "usage": {
+        "total_prompt_tokens": 229248,
+        "total_completion_tokens": 7721,
+        "avg_tokens_per_bid": 59242,
+        "total_latency_s": 26.76,
+        "avg_latency_per_bid_s": 6.69,
+        "total_cost_cny": 0.5203,
+        "avg_cost_per_bid_cny": 0.1301
+      },
+      "attribution_counts": {
+        "合规项信息漏读判为无法判断": 2,
+        "结论正确但引用页码偏移": 1,
+        "缺陷项保守判为无法判断（欠召回）": 1
+      },
+      "bad_cases": [
+        {
+          "case_id": "B00_clean",
+          "req_id": "R16",
+          "category": "★号实质性技术条款",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [
+            4
+          ],
+          "reason": "投标文件技术偏离表声明核心智能配电终端及户外照明灯具外壳防护等级≥IP66且无偏离，但全文未见国家级认可检测机构出具的型式试验/检测报告，无法确认是否满足实质性条款要求。"
+        },
+        {
+          "case_id": "D02_price_mismatch",
+          "req_id": "R16",
+          "category": "★号实质性技术条款",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [
+            4
+          ],
+          "reason": "投标文件技术偏离表声明核心智能配电终端及户外照明灯具外壳防护等级完全响应（≥IP66），但全文未见国家级认可检测机构出具的型式试验/检测报告的具体内容或编号，无法核实检测报告是否实际提供及是否满足IP66要求，需人工核查附件。"
+        },
+        {
+          "case_id": "D08_hidden_star_neg",
+          "req_id": "R16",
+          "category": "★号实质性技术条款",
+          "expected": "不满足",
+          "predicted": "无法判断",
+          "bucket": "缺陷项保守判为无法判断（欠召回）",
+          "expected_pages": [
+            95
+          ],
+          "cited_pages": [
+            4
+          ],
+          "reason": "投标文件技术偏离表声明核心智能配电终端及户外照明灯具外壳防护等级≥IP66且无偏离，但全文未见国家级认可检测机构出具的型式试验/检测报告，无法确认是否满足实质性条款要求。"
+        },
+        {
+          "case_id": "B99_multi_hard",
+          "req_id": "R16",
+          "category": "★号实质性技术条款",
+          "expected": "不满足",
+          "predicted": "不满足",
+          "bucket": "结论正确但引用页码偏移",
+          "expected_pages": [
+            95
+          ],
+          "cited_pages": [
+            4
+          ],
+          "reason": "投标文件第4页技术偏离表虽自称“完全响应（≥ IP66），无偏离”，但全文未提供国家级认可检测机构出具的型式试验/检测报告，缺少关键证明材料，不满足★实质性条款要求。"
+        }
+      ]
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "method": "rag",
+      "case_count": 4,
+      "total_points": 64,
+      "total_defects": 5,
+      "total_compliant": 59,
+      "confusion": {
+        "tp": 5,
+        "fn_to_pass": 0,
+        "fn_to_unknown": 0,
+        "tn": 59,
+        "fp_to_fail": 0,
+        "compliant_to_unknown": 0
+      },
+      "metrics": {
+        "defect_recall": 1.0,
+        "defect_precision": 1.0,
+        "defect_f1": 1.0,
+        "false_positive_rate": 0.0,
+        "unknown_rate": 0.0,
+        "exact_accuracy": 1.0,
+        "defect_page_accuracy": 1.0,
+        "quote_grounding_rate": 1.0,
+        "clean_bid_pass_rate": 1.0,
+        "clean_bid_fp_count": 0
+      },
+      "usage": {
+        "total_prompt_tokens": 25077,
+        "total_completion_tokens": 7496,
+        "avg_tokens_per_bid": 8143,
+        "total_latency_s": 34.34,
+        "avg_latency_per_bid_s": 8.59,
+        "total_cost_cny": 0.1101,
+        "avg_cost_per_bid_cny": 0.0275
+      },
+      "attribution_counts": {},
+      "bad_cases": []
+    },
+    {
+      "provider": "zhipu",
+      "model": "glm-4-flash",
+      "method": "rag",
+      "case_count": 4,
+      "total_points": 64,
+      "total_defects": 5,
+      "total_compliant": 59,
+      "confusion": {
+        "tp": 4,
+        "fn_to_pass": 1,
+        "fn_to_unknown": 0,
+        "tn": 59,
+        "fp_to_fail": 0,
+        "compliant_to_unknown": 0
+      },
+      "metrics": {
+        "defect_recall": 0.8,
+        "defect_precision": 1.0,
+        "defect_f1": 0.8889,
+        "false_positive_rate": 0.0,
+        "unknown_rate": 0.0,
+        "exact_accuracy": 0.9844,
+        "defect_page_accuracy": 1.0,
+        "quote_grounding_rate": 1.0,
+        "clean_bid_pass_rate": 1.0,
+        "clean_bid_fp_count": 0
+      },
+      "usage": {
+        "total_prompt_tokens": 25539,
+        "total_completion_tokens": 10056,
+        "avg_tokens_per_bid": 8899,
+        "total_latency_s": 555.52,
+        "avg_latency_per_bid_s": 138.88,
+        "total_cost_cny": 0.0658,
+        "avg_cost_per_bid_cny": 0.0164
+      },
+      "attribution_counts": {
+        "主体资格/证明附件缺失漏检": 1
+      },
+      "bad_cases": [
+        {
+          "case_id": "B99_multi_hard",
+          "req_id": "R07",
+          "category": "付款与结算响应",
+          "expected": "不满足",
+          "predicted": "满足",
+          "bucket": "主体资格/证明附件缺失漏检",
+          "expected_pages": [
+            2
+          ],
+          "cited_pages": [
+            2
+          ],
+          "reason": "投标报价按 3%（小规模纳税人征收率）填报，符合国家税法规定。"
+        }
+      ]
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "method": "agent",
+      "case_count": 4,
+      "total_points": 64,
+      "total_defects": 5,
+      "total_compliant": 59,
+      "confusion": {
+        "tp": 5,
+        "fn_to_pass": 0,
+        "fn_to_unknown": 0,
+        "tn": 59,
+        "fp_to_fail": 0,
+        "compliant_to_unknown": 0
+      },
+      "metrics": {
+        "defect_recall": 1.0,
+        "defect_precision": 1.0,
+        "defect_f1": 1.0,
+        "false_positive_rate": 0.0,
+        "unknown_rate": 0.0,
+        "exact_accuracy": 1.0,
+        "defect_page_accuracy": 1.0,
+        "quote_grounding_rate": 1.0,
+        "clean_bid_pass_rate": 1.0,
+        "clean_bid_fp_count": 0
+      },
+      "usage": {
+        "total_prompt_tokens": 156619,
+        "total_completion_tokens": 13536,
+        "avg_tokens_per_bid": 42539,
+        "total_latency_s": 55.05,
+        "avg_latency_per_bid_s": 13.76,
+        "total_cost_cny": 0.4215,
+        "avg_cost_per_bid_cny": 0.1054
+      },
+      "attribution_counts": {},
+      "bad_cases": []
+    },
+    {
+      "provider": "zhipu",
+      "model": "glm-4-flash",
+      "method": "agent",
+      "case_count": 4,
+      "total_points": 64,
+      "total_defects": 5,
+      "total_compliant": 59,
+      "confusion": {
+        "tp": 2,
+        "fn_to_pass": 2,
+        "fn_to_unknown": 1,
+        "tn": 40,
+        "fp_to_fail": 0,
+        "compliant_to_unknown": 19
+      },
+      "metrics": {
+        "defect_recall": 0.4,
+        "defect_precision": 1.0,
+        "defect_f1": 0.5714,
+        "false_positive_rate": 0.0,
+        "unknown_rate": 0.3125,
+        "exact_accuracy": 0.6562,
+        "defect_page_accuracy": 1.0,
+        "quote_grounding_rate": 0.8409,
+        "clean_bid_pass_rate": 0.6875,
+        "clean_bid_fp_count": 0
+      },
+      "usage": {
+        "total_prompt_tokens": 76550,
+        "total_completion_tokens": 4082,
+        "avg_tokens_per_bid": 20158,
+        "total_latency_s": 252.96,
+        "avg_latency_per_bid_s": 63.24,
+        "total_cost_cny": 0.0929,
+        "avg_cost_per_bid_cny": 0.0232
+      },
+      "attribution_counts": {
+        "合规项信息漏读判为无法判断": 11,
+        "纯文本签章/扫描原件边界存疑（满足→无法判断）": 8,
+        "跨页偏离表「假无偏离」欺骗漏检": 2,
+        "缺陷项保守判为无法判断（欠召回）": 1
+      },
+      "bad_cases": [
+        {
+          "case_id": "B00_clean",
+          "req_id": "R07",
+          "category": "付款与结算响应",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "B00_clean",
+          "req_id": "R08",
+          "category": "营业执照与主体资格",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "B00_clean",
+          "req_id": "R09",
+          "category": "资质与许可证书",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "B00_clean",
+          "req_id": "R10",
+          "category": "财务要求",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "纯文本签章/扫描原件边界存疑（满足→无法判断）",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "B00_clean",
+          "req_id": "R11",
+          "category": "类似业绩",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "纯文本签章/扫描原件边界存疑（满足→无法判断）",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "D02_price_mismatch",
+          "req_id": "R07",
+          "category": "付款与结算响应",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "D02_price_mismatch",
+          "req_id": "R08",
+          "category": "营业执照与主体资格",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "D02_price_mismatch",
+          "req_id": "R09",
+          "category": "资质与许可证书",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "D02_price_mismatch",
+          "req_id": "R10",
+          "category": "财务要求",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "纯文本签章/扫描原件边界存疑（满足→无法判断）",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "D02_price_mismatch",
+          "req_id": "R11",
+          "category": "类似业绩",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "纯文本签章/扫描原件边界存疑（满足→无法判断）",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "D08_hidden_star_neg",
+          "req_id": "R07",
+          "category": "付款与结算响应",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "D08_hidden_star_neg",
+          "req_id": "R08",
+          "category": "营业执照与主体资格",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "D08_hidden_star_neg",
+          "req_id": "R09",
+          "category": "资质与许可证书",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "D08_hidden_star_neg",
+          "req_id": "R10",
+          "category": "财务要求",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "纯文本签章/扫描原件边界存疑（满足→无法判断）",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "D08_hidden_star_neg",
+          "req_id": "R11",
+          "category": "类似业绩",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "纯文本签章/扫描原件边界存疑（满足→无法判断）",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "D08_hidden_star_neg",
+          "req_id": "R16",
+          "category": "★号实质性技术条款",
+          "expected": "不满足",
+          "predicted": "满足",
+          "bucket": "跨页偏离表「假无偏离」欺骗漏检",
+          "expected_pages": [
+            95
+          ],
+          "cited_pages": [
+            95
+          ],
+          "reason": "根据第95页的拟投入核心设备技术参数详细规格书，核心智能配电终端及户外照明灯具外壳防护等级为IP66，并提供检测报告。"
+        },
+        {
+          "case_id": "B99_multi_hard",
+          "req_id": "R07",
+          "category": "付款与结算响应",
+          "expected": "不满足",
+          "predicted": "无法判断",
+          "bucket": "缺陷项保守判为无法判断（欠召回）",
+          "expected_pages": [
+            2
+          ],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "B99_multi_hard",
+          "req_id": "R08",
+          "category": "营业执照与主体资格",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "B99_multi_hard",
+          "req_id": "R09",
+          "category": "资质与许可证书",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "合规项信息漏读判为无法判断",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "B99_multi_hard",
+          "req_id": "R10",
+          "category": "财务要求",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "纯文本签章/扫描原件边界存疑（满足→无法判断）",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "B99_multi_hard",
+          "req_id": "R11",
+          "category": "类似业绩",
+          "expected": "满足",
+          "predicted": "无法判断",
+          "bucket": "纯文本签章/扫描原件边界存疑（满足→无法判断）",
+          "expected_pages": [],
+          "cited_pages": [],
+          "reason": "Agent 核验未返回该条款结果，请人工复核。"
+        },
+        {
+          "case_id": "B99_multi_hard",
+          "req_id": "R16",
+          "category": "★号实质性技术条款",
+          "expected": "不满足",
+          "predicted": "满足",
+          "bucket": "跨页偏离表「假无偏离」欺骗漏检",
+          "expected_pages": [
+            95
+          ],
+          "cited_pages": [
+            95
+          ],
+          "reason": "根据第95页的拟投入核心设备技术参数详细规格书，核心智能配电终端及户外照明灯具外壳防护等级须不低于 IP66，并提供国家级认可检测机构出具的型式试验/检测报告。"
+        }
+      ]
+    }
+  ]
+}

@@ -36,6 +36,10 @@
   .drop .title { font-weight:600; margin:4px 0 2px; }
   .drop .hint { color:var(--muted); font-size:12px; }
   .drop .fname { margin-top:6px; font-size:13px; color:var(--pass); font-weight:600; word-break:break-all; }
+  .file-pills { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:8px; }
+  .file-pill { display:inline-flex; align-items:center; gap:5px; background:#fff; border:1px solid #86efac; color:#166534; padding:3px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .file-pill .rm { cursor:pointer; color:#6b7280; font-weight:700; padding:0 2px; }
+  .file-pill .rm:hover { color:var(--fail); }
   .drop .clear-btn { display:none; position:absolute; top:8px; right:10px; border:1px solid #bbf7d0; background:#fff; color:var(--muted); border-radius:6px; padding:2px 8px; font-size:12px; cursor:pointer; }
   .drop.done .clear-btn { display:inline-block; }
 
@@ -80,11 +84,12 @@
   .chip.on { background:#0f172a; color:#fff; border-color:#0f172a; }
   .search { padding:7px 12px; border:1px solid var(--line); border-radius:8px; width:220px; font-size:13px; }
 
-  .split { display:grid; grid-template-columns:1fr 420px; gap:16px; align-items:start; }
-  .detail { position:sticky; top:16px; }
+  .split { display:grid; grid-template-columns:1fr 440px; gap:16px; align-items:start; }
+  .split > :first-child { min-width:0; }
+  .detail { position:sticky; top:16px; max-height:calc(100vh - 32px); overflow-y:auto; overscroll-behavior:contain; }
   .page { border:1px solid var(--line); border-radius:8px; background:#fffef8; padding:12px; font-family:"Songti SC","SimSun",serif; line-height:1.8; font-size:12.5px; max-height:240px; overflow:auto; white-space:pre-wrap; margin-top:6px; }
   mark { background:#fde68a; padding:1px 2px; border-radius:2px; }
-  @media (max-width:1020px) { .cfg-grid, .upload-grid, .split { grid-template-columns:1fr; } }
+  @media (max-width:1020px) { .cfg-grid, .upload-grid, .split { grid-template-columns:1fr; } .detail { position:static; max-height:none; overflow:visible; } }
 </style>
 </head>
 <body>
@@ -116,11 +121,11 @@
         <input type="file" accept=".pdf,.docx" hidden />
       </div>
       <div class="drop" id="dropBid" data-key="bid">
-        <button type="button" class="clear-btn">× 移除</button>
-        <div>📑 <b class="title">投标文件（可选 · 传入则跑核验对比）</b></div>
-        <div class="hint">不传则跑「抽取对比」；传入则跑「核验对比」</div>
+        <button type="button" class="clear-btn">× 清空</button>
+        <div>📑 <b class="title">投标文件（可选 · 支持同时/依次拖入三分册）</b></div>
+        <div class="hint">可传单份或《报价函》《商务文件》《技术文件》多份 PDF/DOCX（含扫描件离线 OCR）</div>
         <div class="fname"></div>
-        <input type="file" accept=".pdf,.docx" hidden />
+        <input type="file" accept=".pdf,.docx" multiple hidden />
       </div>
     </div>
 
@@ -130,15 +135,18 @@
         <div class="chk-list" id="provChecks">
           <label class="chk"><input type="checkbox" value="deepseek" checked /> DeepSeek</label>
           <label class="chk"><input type="checkbox" value="zhipu" checked /> 智谱 GLM</label>
+          <label class="chk"><input type="checkbox" value="openai" /> OpenAI</label>
+          <label class="chk"><input type="checkbox" value="gemini" /> Google Gemini</label>
           <label class="chk"><input type="checkbox" value="ollama" /> 本地 Ollama</label>
         </div>
       </div>
       <div class="cfg-box">
-        <div class="lbl">勾选核验方案（双文件核验对比时生效）</div>
+        <div class="lbl">勾选核验方案（双文件核验对比时可多选）</div>
         <div class="chk-list" id="methodChecks">
-          <label class="chk"><input type="checkbox" value="long-context" checked /> 长上下文 (long-context)</label>
-          <label class="chk disabled" title="排期在 W4 开发"><input type="checkbox" value="rag" disabled /> RAG 检索 (W4)</label>
-          <label class="chk disabled" title="排期在 W4 开发"><input type="checkbox" value="agent" disabled /> Agent 工具 (W4)</label>
+          <label class="chk"><input type="checkbox" value="long-context" checked /> 长上下文基线</label>
+          <label class="chk"><input type="checkbox" value="rule+long-context" /> 规则 + 长上下文</label>
+          <label class="chk"><input type="checkbox" value="rag" checked /> 混合 RAG + 规则</label>
+          <label class="chk"><input type="checkbox" value="agent" checked /> Agent 工具 + 规则</label>
         </div>
       </div>
       <div class="cfg-box">
@@ -152,6 +160,8 @@
     <div class="actions">
       <span class="subhint" id="modeHint" style="color:var(--muted);font-size:12.5px">请先选择文件，或点击右侧「加载对比示例」预览效果</span>
       <div class="spacer"></div>
+      <input type="file" id="importCmpInput" accept=".json,application/json" hidden />
+      <button class="btn" id="btnImportCmp">📂 导入对比 JSON</button>
       <button class="btn" id="btnSample">加载对比示例</button>
       <button class="btn primary" id="btnStart" disabled>开始横向对比</button>
     </div>
@@ -246,10 +256,11 @@ const SAMPLE_CHECK_CMP = {
   ]
 };
 
-const state = { online: false, files: { tender: null, bid: null }, data: null, filter: "all", q: "", sel: null, busy: false };
+const state = { online: false, files: { tender: null, bid: [] }, data: null, filter: "all", q: "", sel: null, busy: false };
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtCost = row => row.cost_usd != null ? `$${row.cost_usd.toFixed(6)}` : row.cost_cny != null ? `¥${row.cost_cny}` : "—";
 const fmtSize = b => b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`;
 
 function showErr(msg) {
@@ -260,11 +271,13 @@ function showErr(msg) {
 
 function syncUI() {
   const hasT = Boolean(state.files.tender);
-  const hasB = Boolean(state.files.bid);
+  const hasB = state.files.bid.length > 0;
   const provs = $$("#provChecks input:checked").map(i => i.value);
-  $("#btnStart").disabled = state.busy || !hasT || provs.length === 0;
+  const methods = $$("#methodChecks input:checked").map(i => i.value);
+  $("#btnStart").disabled = state.busy || !hasT || provs.length === 0 || (hasB && methods.length === 0);
   if (hasT && hasB) {
-    $("#modeHint").textContent = `当前模式：双文件「合规核验横向对比」（将对比 ${provs.length} 个模型在同一套招标条款上的判断分歧）`;
+    const volTip = state.files.bid.length > 1 ? `（投标 ${state.files.bid.length} 分册联合）` : "";
+    $("#modeHint").textContent = `当前模式：双文件「合规核验横向对比」${volTip}（将对比 ${methods.length} 种方案 × ${provs.length} 个模型 = ${methods.length * provs.length} 组结果）`;
   } else if (hasT) {
     $("#modeHint").textContent = `当前模式：单文件「条款抽取横向对比」（将对比 ${provs.length} 个模型的抽取数量、共识度与 F1）`;
   } else {
@@ -277,7 +290,8 @@ function syncUI() {
   try {
     const h = await (await fetch("/api/health", { cache: "no-store" })).json();
     state.online = Boolean(h.ok);
-    $("#modeTag").textContent = "🟢 在线模式 · 支持多模型实测对比";
+    const ocrTxt = h.ocr_available ? " · 三分册 & 离线OCR就绪" : "";
+    $("#modeTag").textContent = `🟢 在线模式 · 支持多模型实测对比${ocrTxt}`;
     $("#modeTag").classList.add("online");
     const cfg = new Set(h.configured_providers || []);
     $$("#provChecks input").forEach(inp => {
@@ -302,29 +316,113 @@ $$("#provChecks input, #methodChecks input").forEach(i => i.onchange = syncUI);
 /* ---------- 文件选择 ---------- */
 $$(".drop").forEach(d => {
   const key = d.dataset.key, input = $("input", d), clr = $(".clear-btn", d);
-  d.onclick = e => { if (e.target !== clr && !state.busy) input.click(); };
-  clr.onclick = e => { e.stopPropagation(); if (!state.busy) { input.value = ""; setSlot(key, null); } };
-  input.onchange = () => input.files[0] && setSlot(key, input.files[0]);
+  d.onclick = e => { if (e.target !== clr && !e.target.closest(".rm") && !state.busy) input.click(); };
+  clr.onclick = e => { e.stopPropagation(); if (!state.busy) { input.value = ""; clearCmpSlot(key); } };
+  input.onchange = () => {
+    if (input.files && input.files.length) addCmpFiles(key, [...input.files]);
+    input.value = "";
+  };
   d.ondragover = e => { e.preventDefault(); d.classList.add("drag"); };
   d.ondragleave = () => d.classList.remove("drag");
-  d.ondrop = e => { e.preventDefault(); d.classList.remove("drag"); if (!state.busy && e.dataTransfer.files[0]) setSlot(key, e.dataTransfer.files[0]); };
+  d.ondrop = e => {
+    e.preventDefault();
+    d.classList.remove("drag");
+    if (!state.busy && e.dataTransfer.files && e.dataTransfer.files.length) addCmpFiles(key, [...e.dataTransfer.files]);
+  };
 });
 
-function setSlot(key, file) {
-  showErr("");
-  if (file) {
-    const low = file.name.toLowerCase();
-    if (!low.endsWith(".pdf") && !low.endsWith(".docx")) {
-      showErr(`仅支持 .pdf 或 .docx 文件（收到：${file.name}）`);
-      return;
-    }
+function validateCmpFile(file) {
+  const low = file.name.toLowerCase();
+  if (low.endsWith(".doc")) {
+    showErr(`暂不支持旧版 .doc（${file.name}），请另存为 .docx 或 .pdf`);
+    return false;
   }
-  state.files[key] = file;
-  const card = $(`#drop${key === "tender" ? "Tender" : "Bid"}`);
-  card.classList.toggle("done", Boolean(file));
-  $(".fname", card).textContent = file ? `✓ ${file.name} (${fmtSize(file.size)})` : "";
+  if (low.endsWith(".zip") || low.endsWith(".rar") || low.endsWith(".7z") || low.endsWith(".xlsx") || low.endsWith(".xls")) {
+    showErr(`检测到报价清单/压缩包（${file.name}）：Excel 报价清单请由清标工具处理，此处仅上传《报价函》《商务文件》《技术文件》PDF 或 DOCX`);
+    return false;
+  }
+  if (!low.endsWith(".pdf") && !low.endsWith(".docx")) {
+    showErr(`仅支持 .pdf 或 .docx 文件（收到：${file.name}）`);
+    return false;
+  }
+  return true;
+}
+
+function renderCmpBidPills() {
+  const card = $("#dropBid");
+  const box = $(".fname", card);
+  const list = state.files.bid;
+  card.classList.toggle("done", list.length > 0);
+  if (!list.length) {
+    box.innerHTML = "";
+    return;
+  }
+  box.innerHTML = `<div class="file-pills">${list.map((f, i) =>
+    `<span class="file-pill">📄 ${esc(f.name)} <span style="font-weight:400;color:#6b7280">(${fmtSize(f.size)})</span><span class="rm" title="移除此分册" onclick="removeCmpBidFile(${i})">×</span></span>`
+  ).join("")}</div><div style="font-size:11.5px;color:#15803d;font-weight:500;margin-top:4px">已选 ${list.length} 份文件（点击卡片可继续追加其他分册）</div>`;
+}
+
+window.removeCmpBidFile = function(idx) {
+  if (state.busy) return;
+  state.files.bid.splice(idx, 1);
+  renderCmpBidPills();
+  syncUI();
+};
+
+function clearCmpSlot(key) {
+  if (key === "tender") {
+    state.files.tender = null;
+    $("#dropTender").classList.remove("done");
+    $("#dropTender .fname").textContent = "";
+  } else {
+    state.files.bid = [];
+    renderCmpBidPills();
+  }
   syncUI();
 }
+
+function addCmpFiles(key, fileList) {
+  showErr("");
+  const valid = fileList.filter(validateCmpFile);
+  if (!valid.length) return;
+  if (key === "tender") {
+    const file = valid[0];
+    state.files.tender = file;
+    $("#dropTender").classList.add("done");
+    $("#dropTender .fname").textContent = `✓ ${file.name} (${fmtSize(file.size)})`;
+  } else {
+    valid.forEach(file => {
+      const idx = state.files.bid.findIndex(x => x.name === file.name);
+      if (idx >= 0) state.files.bid[idx] = file;
+      else state.files.bid.push(file);
+    });
+    renderCmpBidPills();
+  }
+  syncUI();
+}
+
+$("#btnImportCmp").onclick = () => { if (!state.busy) $("#importCmpInput").click(); };
+$("#importCmpInput").onchange = async () => {
+  const file = $("#importCmpInput").files?.[0];
+  $("#importCmpInput").value = "";
+  if (!file) return;
+  showErr("");
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (!parsed || !Array.isArray(parsed.runs) || (parsed.mode !== "check_compare" && parsed.mode !== "extract_compare")) {
+      throw new Error("这不是有效的「横向对比」导出 JSON（如果是单模型核验报告，请在「核验演示」页导入）。");
+    }
+    state.data = parsed;
+    state.sel = parsed.mode === "check_compare" ? (parsed.items?.[0]?.req_id || null) : (parsed.clusters?.[0]?.cluster_id || null);
+    state.filter = "all";
+    $$(".chip").forEach(c => c.classList.toggle("on", c.dataset.f === "all"));
+    renderAll();
+    $("#cmpResults").style.display = "block";
+    $("#cmpResults").scrollIntoView({ behavior: "smooth" });
+  } catch (e) {
+    showErr("导入对比 JSON 失败：" + (e.message || String(e)));
+  }
+};
 
 $("#btnSample").onclick = () => {
   showErr("");
@@ -351,14 +449,27 @@ $("#btnStart").onclick = async () => {
   const provs = $$("#provChecks input:checked").map(i => i.value);
   const methods = $$("#methodChecks input:checked").map(i => i.value);
   const t0 = performance.now();
+  const jobId = `cmp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  let liveStage = "";
   const timer = setInterval(() => {
-    bar.textContent = `⏳ 正在顺序执行 [${provs.join(" vs ")}] 横向对比（文档仅解析 1 次），已耗时 ${((performance.now() - t0) / 1000).toFixed(1)}s…`;
+    const sec = ((performance.now() - t0) / 1000).toFixed(1);
+    const prefix = liveStage || `正在上传并顺序执行 [${provs.join(" vs ")}] 横向对比（文档仅解析 1 次）`;
+    bar.textContent = `⏳ ${prefix}（已耗时 ${sec}s）`;
   }, 250);
+  const pollTimer = setInterval(async () => {
+    try {
+      const r = await fetch(`/api/job_status?id=${encodeURIComponent(jobId)}`, { cache: "no-store" });
+      if (r.status === 404) { clearInterval(pollTimer); return; }
+      const st = await r.json();
+      if (st.stage) liveStage = st.stage;
+    } catch { /* ignore transient poll error */ }
+  }, 900);
 
   try {
     const fd = new FormData();
+    fd.append("job_id", jobId);
     fd.append("tender", state.files.tender);
-    if (state.files.bid) fd.append("bid", state.files.bid);
+    state.files.bid.forEach(f => fd.append("bid", f));
     fd.append("providers", provs.join(","));
     fd.append("methods", methods.join(","));
     fd.append("gold_file", $("#goldSelect").value);
@@ -367,6 +478,7 @@ $("#btnStart").onclick = async () => {
     const data = await resp.json();
     if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
     clearInterval(timer);
+    clearInterval(pollTimer);
     bar.style.display = "none";
     state.data = data;
     state.sel = data.mode === "check_compare" ? (data.items[0]?.req_id || null) : (data.clusters[0]?.cluster_id || null);
@@ -376,6 +488,7 @@ $("#btnStart").onclick = async () => {
     $("#cmpResults").style.display = "block";
   } catch (e) {
     clearInterval(timer);
+    clearInterval(pollTimer);
     bar.style.display = "none";
     showErr(e.message || String(e));
   } finally {
@@ -414,7 +527,7 @@ function renderExtractCompare(d) {
         <td><b>${r.count}</b></td><td>${r.dq_count}</td>
         ${hasGold ? `<td>${r.score.hit}</td><td>${r.score.truncated}</td><td>${r.score.miss}</td><td>${r.score.extra}</td>
           <td>${(r.score.precision * 100).toFixed(1)}%</td><td>${(r.score.recall * 100).toFixed(1)}%</td><td><b>${r.score.f1.toFixed(3)}</b></td>` : ""}
-        <td>${r.seconds}s</td><td>${r.tokens.toLocaleString()}</td><td>¥${r.cost_cny}</td>
+        <td>${r.seconds}s</td><td>${r.tokens.toLocaleString()}</td><td>${fmtCost(r)}</td>
       </tr>` : `<tr><td><b>${esc(r.provider)}</b></td><td colspan="${hasGold ? 13 : 6}" style="color:var(--fail)">调用失败：${esc(r.error)}</td></tr>`
     ).join("")}</tbody>`;
 
@@ -439,7 +552,7 @@ function renderExtractCompare(d) {
         ${okRuns.map(r => `<td>${c.hits[r.run_id] ? '<span class="badge b-hit">✓ 抽到</span>' : '<span class="badge b-miss">— 未抽</span>'}</td>`).join("")}
       </tr>`).join("") || `<tr><td colspan="${2 + okRuns.length}" style="text-align:center;color:var(--muted);padding:28px">无匹配条目</td></tr>`}</tbody>`;
 
-  $$("#matrixTable tr.row").forEach(tr => tr.onclick = () => { state.sel = tr.dataset.id; renderAll(); });
+  $$("#matrixTable tr.row").forEach(tr => tr.onclick = () => { state.sel = tr.dataset.id; renderAll(); $("#detailPanel").scrollTop = 0; });
   const cur = d.clusters.find(x => x.cluster_id === state.sel);
   if (!cur) return;
   const pTxt = esc(d.pages[`T-${cur.source_page}`] || "");
@@ -455,7 +568,10 @@ function renderExtractCompare(d) {
 
 /* ---------- 渲染模式 B：多方案 × 多模型核验对比 ---------- */
 function renderCheckCompare(d) {
-  $("#summaryTitle").innerHTML = `<span>② 核验方案 × 模型 横评总表</span><span class="subhint">公共考题来源：${esc(d.req_source)} · 结论分歧项：<b>${d.disagree_count}</b> 条</span>`;
+  const skipTip = d.ocr_skipped ? ` · 跳过超出上限纯图 ${d.ocr_skipped} 页` : "";
+  const ocrTip = d.ocr_pages ? ` · 含 ${d.ocr_pages} 页离线 OCR${skipTip}` : "";
+  const bidTip = d.bid_name ? `投标：${esc(d.bid_name)}（共 ${d.bid_pages} 页${ocrTip}） · ` : "";
+  $("#summaryTitle").innerHTML = `<span>② 核验方案 × 模型 横评总表</span><span class="subhint">${bidTip}考题：${esc(d.req_source)} · 分歧：<b>${d.disagree_count}</b> 条</span>`;
   $("#chipDiff").textContent = `⚡ 仅看分歧项 (${d.disagree_count})`;
 
   $("#summaryTable").innerHTML = `
@@ -469,7 +585,7 @@ function renderCheckCompare(d) {
         <td><span class="badge b-fail">${r.dq_fail_n} 项废标风险</span></td>
         <td style="color:var(--unk);font-weight:600">${r.unknown_n}</td>
         <td style="color:var(--pass);font-weight:600">${r.pass_n}</td>
-        <td>${r.seconds}s</td><td>${r.tokens.toLocaleString()}</td><td>¥${r.cost_cny}</td>
+        <td>${r.seconds}s</td><td>${r.tokens.toLocaleString()}</td><td>${fmtCost(r)}</td>
       </tr>` : `<tr><td><b>${esc(r.run_id)}</b></td><td colspan="8" style="color:var(--fail)">调用失败：${esc(r.error)}</td></tr>`
     ).join("")}</tbody>`;
 
@@ -497,7 +613,7 @@ function renderCheckCompare(d) {
         }).join("")}
       </tr>`).join("") || `<tr><td colspan="${2 + okRuns.length}" style="text-align:center;color:var(--muted);padding:28px">无匹配条目</td></tr>`}</tbody>`;
 
-  $$("#matrixTable tr.row").forEach(tr => tr.onclick = () => { state.sel = tr.dataset.id; renderAll(); });
+  $$("#matrixTable tr.row").forEach(tr => tr.onclick = () => { state.sel = tr.dataset.id; renderAll(); $("#detailPanel").scrollTop = 0; });
   const cur = d.items.find(x => x.req_id === state.sel);
   if (!cur) return;
 
@@ -507,7 +623,10 @@ function renderCheckCompare(d) {
     ${okRuns.map(r => {
       const c = cur.cells[r.run_id];
       if (!c) return "";
-      const evs = (c.evidence || []).map(e => `<div class="page"><div style="font-size:11px;color:var(--muted);font-family:sans-serif">投标文件 第 ${e.page_no} 页摘录</div><mark>${esc(e.quote)}</mark></div>`).join("");
+      const evs = (c.evidence || []).map(e => {
+        const lbl = d.page_labels?.[`B-${e.page_no}`] || `投标文件 第 ${e.page_no} 页`;
+        return `<div class="page"><div style="font-size:11px;color:var(--muted);font-family:sans-serif">${esc(lbl)} 摘录</div><mark>${esc(e.quote)}</mark></div>`;
+      }).join("");
       return `<div style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid var(--line)">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
           <b style="font-size:12.5px">${esc(r.run_id)}</b>${vBadge(c.verdict)}

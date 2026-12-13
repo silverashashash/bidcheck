@@ -292,7 +292,7 @@ def render_tender_docx(path: Path, reqs: list[Requirement] | None = None) -> Pat
     return path
 
 
-def render_bid_docx(ctx: BidContext, path: Path) -> Path:
+def render_bid_docx(ctx: BidContext, path: Path, *, filler_pages: int = 4) -> Path:
     """渲染结构逼真、多页分布、带表格与技术正文的合成投标文件 .docx。"""
     doc = Document()
 
@@ -437,21 +437,25 @@ def render_bid_docx(ctx: BidContext, path: Path) -> Path:
         ],
     )
 
-    # ---- P6–P9: 施工组织设计冗余文本（模拟真实长标书，将第 10 页设备参数表与第 4 页偏离表隔开） ----
-    filler_chapters = [
-        ("六、施工组织设计与工程概况（一）", "项目部组建与施工平面布置规划"),
-        ("六、施工组织设计与工程概况（二）", "配电网电缆敷设及路灯基础开挖工艺流程"),
-        ("六、施工组织设计与工程概况（三）", "停送电作业安全防护、应急预案与文明施工措施"),
-        ("六、施工组织设计与工程概况（四）", "质量控制体系、原材料进场检验及进度保障措施"),
+    # ---- P6–P(5+filler_pages): 施工组织设计冗余文本（支持扩展至百页级以压测长上下文截断与注意力衰减） ----
+    filler_topics = [
+        "项目部组建与施工平面布置规划",
+        "配电网电缆敷设及路灯基础开挖工艺流程",
+        "停送电作业安全防护、应急预案与文明施工措施",
+        "质量控制体系、原材料进场检验及进度保障措施",
+        "季节性雨季防雷施工、沟槽支护与环境保护方案",
+        "调试送电试运行规程、竣工资料归档及移交培训计划",
     ]
-    for title, topic in filler_chapters:
+    for f_idx in range(max(1, filler_pages)):
+        topic = filler_topics[f_idx % len(filler_topics)]
+        title = f"六、施工组织设计与工程概况（{f_idx + 1}）"
         doc.add_page_break()
         doc.add_heading(title, level=2)
-        for para_idx in range(1, 7):
+        for para_idx in range(1, 10):
             doc.add_paragraph(
-                f"（{para_idx}）针对{topic}，施工项目部将严格遵循国家电网有限公司配电网标准化施工工艺要求，"
-                f"落实现场技术交底制度、工序报验制度及班前安全讲话制度；合理调配吊车、绝缘斗臂车、"
-                f"电缆牵引机、接地电阻测试仪及各类安全工器具，确保施工过程质量可控、安全在控、进度可控。"
+                f"（{para_idx}）针对{topic}（分册第 {f_idx + 1} 节），施工项目部严格遵循国家电网有限公司配电网标准化施工工艺要求，"
+                f"落实现场技术交底制度、隐蔽工程旁站报验制度及班前安全讲话制度；统筹调配汽车起重机、绝缘斗臂车、"
+                f"电缆牵引机、接地电阻测试仪及成套安全工器具，确保施工全过程质量可控、安全在控、工期受控。"
             )
 
     # ---- P10: 拟投入核心设备技术参数详细规格书（真正的 IP 数值参数藏在这里！） ----
@@ -656,7 +660,12 @@ def _find_hint_pages(docx_path: Path, hint: str) -> list[int]:
     return [pg.page_no for pg in pages if hint and hint in pg.text]
 
 
-def generate_benchmark_suite(out_dir: str | Path) -> dict:
+def generate_benchmark_suite(
+    out_dir: str | Path,
+    *,
+    filler_pages: int = 4,
+    only_cases: set[str] | None = None,
+) -> dict:
     """生成完整合成评测集（1 份招标 + 1 份全合规投标 + 10 份单缺陷 + 1 份多缺陷综合变体 + manifest.json）。"""
     root = Path(out_dir)
     root.mkdir(parents=True, exist_ok=True)
@@ -684,11 +693,13 @@ def generate_benchmark_suite(out_dir: str | Path) -> dict:
     cases: list[dict] = []
 
     def _build_case(case_id: str, filename: str, specs: list[DefectSpec]) -> None:
+        if only_cases is not None and case_id not in only_cases:
+            return
         ctx = copy.deepcopy(base_ctx)
         for sp in specs:
             sp.mutate(ctx)
         bid_path = root / filename
-        render_bid_docx(ctx, bid_path)
+        render_bid_docx(ctx, bid_path, filler_pages=filler_pages)
         bid_pages = parse_document(bid_path, doc_id=case_id)
 
         defect_by_req = {sp.target_req_id: sp for sp in specs}

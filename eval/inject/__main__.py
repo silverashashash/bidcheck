@@ -19,9 +19,24 @@ def main() -> None:
         default=Path("data/synthetic/sggk_v1"),
         help="输出目录（默认 data/synthetic/sggk_v1）",
     )
+    ap.add_argument(
+        "--filler-pages",
+        type=int,
+        default=4,
+        help="注入施工组织设计冗余页数（默认 4 -> 10页标书；设为 89 -> 95页百页高压标书）",
+    )
+    ap.add_argument(
+        "--only-cases",
+        type=str,
+        default="",
+        help="可选逗号分隔的 case_id 子集，如 B00_clean,D02_price_mismatch,D08_hidden_star_neg,B99_multi_hard",
+    )
     args = ap.parse_args()
+    only_set = {x.strip() for x in args.only_cases.split(",") if x.strip()} or None
 
-    manifest = generate_benchmark_suite(args.out)
+    manifest = generate_benchmark_suite(
+        args.out, filler_pages=args.filler_pages, only_cases=only_set
+    )
     print(f"✅ 合成评测集生成完毕: {args.out}")
     print(f"📄 合成招标文件: {manifest['tender_file']}（{manifest['requirement_count']} 条真值要求）")
     print(

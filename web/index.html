@@ -39,6 +39,11 @@
   .drop .title { font-weight: 600; margin: 6px 0 2px; }
   .drop .hint { color: var(--muted); font-size: 12px; }
   .drop .fname { margin-top: 8px; font-size: 13px; color: var(--pass); font-weight: 600; word-break: break-all; }
+  .file-pills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
+  .file-pill { display: inline-flex; align-items: center; gap: 5px; background: #fff; border: 1px solid #86efac;
+               color: #166534; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .file-pill .rm { cursor: pointer; color: #6b7280; font-weight: 700; padding: 0 2px; }
+  .file-pill .rm:hover { color: var(--fail); }
   .drop .clear-btn { display: none; position: absolute; top: 8px; right: 10px; border: 1px solid #bbf7d0; background: #fff;
                      color: var(--muted); border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
   .drop.done .clear-btn { display: inline-block; }
@@ -83,6 +88,7 @@
   .search { padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; width: 220px; font-size: 13px; }
 
   .layout { display: grid; grid-template-columns: 1fr 430px; gap: 16px; align-items: start; }
+  .layout > :first-child { min-width: 0; }
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 500; padding: 10px 12px; border-bottom: 1px solid var(--line); background: #fafafa; }
   td { padding: 12px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
@@ -103,7 +109,7 @@
   .method { font-size: 11px; color: var(--muted); background: #f3f4f6; padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
 
   /* 详情面板 */
-  .detail { position: sticky; top: 16px; }
+  .detail { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; }
   .detail .empty { color: var(--muted); text-align: center; padding: 50px 10px; }
   .kv { margin-bottom: 14px; }
   .kv .k { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
@@ -115,7 +121,7 @@
   mark.fail { background: #fecaca; }
   .ev-list { display: flex; flex-direction: column; gap: 10px; }
   footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 30px; }
-  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(3, 1fr); } .upload-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } .detail { position: static; max-height: none; overflow: visible; } .stats { grid-template-columns: repeat(3, 1fr); } .upload-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -137,7 +143,7 @@
   <section class="card">
     <h2>
       <span>① 上传招投标文件</span>
-      <span class="subhint">支持单传「招标文件」抽取条款，或同时上传两份文件做完整合规核验</span>
+      <span class="subhint">支持单传「招标文件」抽取条款，或同时上传投标三分册 PDF（报价函 + 商务 + 技术，含扫描件自动离线 OCR）</span>
     </h2>
     <div class="upload-grid">
       <div class="drop" id="dropTender" data-key="tender">
@@ -149,28 +155,33 @@
         <input type="file" accept=".pdf,.docx" hidden />
       </div>
       <div class="drop" id="dropBid" data-key="bid">
-        <button type="button" class="clear-btn" title="移除文件">× 移除</button>
+        <button type="button" class="clear-btn" title="清空全部投标分册">× 清空</button>
         <div class="icon">📑</div>
-        <div class="title">投标文件（核验时必选）</div>
-        <div class="hint">支持 .pdf / .docx，拖拽到此处或点击选择</div>
+        <div class="title">投标文件（支持多选 / 分次拖入三分册）</div>
+        <div class="hint">可同时或依次拖入《报价函》《商务文件》《技术文件》.pdf / .docx</div>
         <div class="fname"></div>
-        <input type="file" accept=".pdf,.docx" hidden />
+        <input type="file" accept=".pdf,.docx" multiple hidden />
       </div>
     </div>
     <div class="controls">
       <label>核验方案</label>
       <select id="method">
-        <option value="long-context">长上下文（long-context 基线）</option>
-        <option value="rag">RAG 检索 + 规则（W4 排期）</option>
-        <option value="agent">Agent 工具调用（W4 排期）</option>
+        <option value="rag">混合检索 RAG + 规则（推荐）</option>
+        <option value="agent">Agent 多步工具调用 + 规则（深度防欺骗）</option>
+        <option value="rule+long-context">规则引擎 + 长上下文</option>
+        <option value="long-context">纯长上下文（long-context 基线）</option>
       </select>
       <label>模型后端</label>
       <select id="model">
         <option value="deepseek">DeepSeek</option>
         <option value="zhipu">智谱 GLM</option>
+        <option value="openai">OpenAI</option>
+        <option value="gemini">Google Gemini</option>
         <option value="ollama">本地 Qwen（Ollama）</option>
       </select>
       <div class="spacer"></div>
+      <input type="file" id="importReportInput" accept=".json,application/json" hidden />
+      <button class="btn" id="btnImportReport">📂 导入 JSON 报告</button>
       <button class="btn" id="btnSample">加载示例数据</button>
       <button class="btn secondary" id="btnExtract" disabled>仅抽取招标条款</button>
       <button class="btn primary" id="btnRun" disabled>开始合规核验</button>
@@ -295,7 +306,7 @@ const MOCK = {
 const state = {
   online: false,
   useSample: false,
-  rawFiles: { tender: null, bid: null },
+  rawFiles: { tender: null, bid: [] },
   labels: { tender: "", bid: "" },
   data: null,
   filter: "all",
@@ -306,6 +317,7 @@ const state = {
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtCost = row => row.cost_usd != null ? `$${row.cost_usd.toFixed(6)}` : row.cost_cny != null ? `¥${row.cost_cny}` : "—";
 const fmtSize = b => b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`;
 
 function showError(msg) {
@@ -317,7 +329,7 @@ function showError(msg) {
 
 function syncButtons() {
   const hasTender = Boolean(state.rawFiles.tender || (state.useSample && state.labels.tender));
-  const hasBid = Boolean(state.rawFiles.bid || (state.useSample && state.labels.bid));
+  const hasBid = Boolean(state.rawFiles.bid.length > 0 || (state.useSample && state.labels.bid));
   $("#btnExtract").disabled = state.busy || !hasTender;
   $("#btnRun").disabled = state.busy || !(hasTender && hasBid);
   $("#btnSample").disabled = state.busy;
@@ -333,7 +345,8 @@ function syncButtons() {
     if (info.default_provider && $(`#model option[value="${info.default_provider}"]`)) {
       $("#model").value = info.default_provider;
     }
-    $("#modeTag").textContent = "🟢 在线模式 · 支持真实 PDF/DOCX 上传";
+    const ocrTxt = info.ocr_available ? " · 三分册 & 离线OCR就绪" : "";
+    $("#modeTag").textContent = `🟢 在线模式 · 支持真实 PDF/DOCX 上传${ocrTxt}`;
     $("#modeTag").classList.add("online");
   } catch {
     state.online = false;
@@ -348,7 +361,7 @@ $$(".drop").forEach(d => {
   const clearBtn = $(".clear-btn", d);
 
   d.onclick = e => {
-    if (e.target === clearBtn) return;
+    if (e.target === clearBtn || e.target.closest(".rm")) return;
     if (!state.busy) input.click();
   };
   clearBtn.onclick = e => {
@@ -357,53 +370,163 @@ $$(".drop").forEach(d => {
     input.value = "";
     clearSlot(key);
   };
-  input.onchange = () => input.files[0] && acceptRealFile(key, input.files[0]);
+  input.onchange = () => {
+    if (input.files && input.files.length) acceptRealFiles(key, [...input.files]);
+    input.value = "";
+  };
   d.ondragover = e => { e.preventDefault(); d.classList.add("drag"); };
   d.ondragleave = () => d.classList.remove("drag");
   d.ondrop = e => {
     e.preventDefault();
     d.classList.remove("drag");
-    if (!state.busy && e.dataTransfer.files[0]) acceptRealFile(key, e.dataTransfer.files[0]);
+    if (!state.busy && e.dataTransfer.files && e.dataTransfer.files.length) {
+      acceptRealFiles(key, [...e.dataTransfer.files]);
+    }
   };
 });
 
-function acceptRealFile(key, file) {
-  showError("");
+function validateUploadFile(file) {
   const lower = file.name.toLowerCase();
   if (lower.endsWith(".doc")) {
     showError(`暂不支持旧版二进制 .doc 文件（${file.name}），请先在 Word/WPS 中另存为 .docx 或 .pdf。`);
-    return;
+    return false;
+  }
+  if (lower.endsWith(".zip") || lower.endsWith(".rar") || lower.endsWith(".7z") || lower.endsWith(".xlsx") || lower.endsWith(".xls")) {
+    showError(`检测到报价清单/压缩包（${file.name}）：Excel 工程量/报价清单请交由专用清标工具处理，此处仅上传《报价函》《商务文件》《技术文件》PDF 或 DOCX。`);
+    return false;
   }
   if (!lower.endsWith(".pdf") && !lower.endsWith(".docx")) {
     showError(`不支持的文件格式（${file.name}），仅支持上传 .pdf 或 .docx。`);
+    return false;
+  }
+  return true;
+}
+
+function renderBidPills() {
+  const card = $("#dropBid");
+  const box = $(".fname", card);
+  const list = state.rawFiles.bid;
+  if (!list.length) {
+    card.classList.remove("done");
+    box.innerHTML = "";
+    state.labels.bid = "";
     return;
   }
+  card.classList.add("done");
+  state.labels.bid = list.map(f => `${f.name} (${fmtSize(f.size)})`).join(" + ");
+  box.innerHTML = `<div class="file-pills">${list.map((f, i) =>
+    `<span class="file-pill">📄 ${esc(f.name)} <span style="font-weight:400;color:#6b7280">(${fmtSize(f.size)})</span><span class="rm" title="移除此分册" onclick="removeBidFile(${i})">×</span></span>`
+  ).join("")}</div><div style="font-size:11.5px;color:#15803d;font-weight:500;margin-top:5px">已选 ${list.length} 份文件（点击卡片可继续追加其他分册）</div>`;
+}
+
+window.removeBidFile = function(idx) {
+  if (state.busy) return;
+  state.rawFiles.bid.splice(idx, 1);
+  renderBidPills();
+  syncButtons();
+};
+
+function acceptRealFiles(key, fileList) {
+  showError("");
+  const valid = fileList.filter(validateUploadFile);
+  if (!valid.length) return;
+
   if (state.useSample) {
     state.useSample = false;
-    const other = key === "tender" ? "bid" : "tender";
-    if (!state.rawFiles[other]) clearSlot(other);
+    if (key === "tender" && !state.rawFiles.bid.length) clearSlot("bid");
+    if (key === "bid" && !state.rawFiles.tender) clearSlot("tender");
   }
-  state.rawFiles[key] = file;
-  state.labels[key] = `${file.name} (${fmtSize(file.size)})`;
-  const card = $(`#drop${key === "tender" ? "Tender" : "Bid"}`);
-  card.classList.add("done");
-  $(".fname", card).textContent = "✓ " + state.labels[key];
+
+  if (key === "tender") {
+    const file = valid[0];
+    state.rawFiles.tender = file;
+    state.labels.tender = `${file.name} (${fmtSize(file.size)})`;
+    const card = $("#dropTender");
+    card.classList.add("done");
+    $(".fname", card).textContent = "✓ " + state.labels.tender;
+  } else {
+    valid.forEach(file => {
+      const existIdx = state.rawFiles.bid.findIndex(x => x.name === file.name);
+      if (existIdx >= 0) state.rawFiles.bid[existIdx] = file;
+      else state.rawFiles.bid.push(file);
+    });
+    renderBidPills();
+  }
   syncButtons();
 }
 
 function clearSlot(key) {
-  state.rawFiles[key] = null;
-  state.labels[key] = "";
-  const card = $(`#drop${key === "tender" ? "Tender" : "Bid"}`);
-  card.classList.remove("done");
-  $(".fname", card).textContent = "";
+  if (key === "tender") {
+    state.rawFiles.tender = null;
+    state.labels.tender = "";
+    const card = $("#dropTender");
+    card.classList.remove("done");
+    $(".fname", card).textContent = "";
+  } else {
+    state.rawFiles.bid = [];
+    state.labels.bid = "";
+    renderBidPills();
+  }
   syncButtons();
 }
+
+$("#btnImportReport").onclick = () => { if (!state.busy) $("#importReportInput").click(); };
+$("#importReportInput").onchange = async () => {
+  const file = $("#importReportInput").files?.[0];
+  $("#importReportInput").value = "";
+  if (!file) return;
+  showError("");
+  try {
+    const raw = JSON.parse(await file.text());
+    if (raw?.mode === "check_compare" || raw?.mode === "extract_compare") {
+      throw new Error("这是「横向对比」导出 JSON，请前往顶部导航「横向对比」页面导入。");
+    }
+    if (!raw?.meta || (!Array.isArray(raw.requirements) && !Array.isArray(raw.items))) {
+      throw new Error("JSON 结构不符合 bidcheck 报告格式。");
+    }
+    let normalized = raw;
+    if (!Array.isArray(raw.requirements) && Array.isArray(raw.items)) {
+      const reqs = [];
+      const res = [];
+      raw.items.forEach(it => {
+        reqs.push({
+          req_id: it.req_id,
+          category: it.category,
+          text: it.text,
+          is_disqualifying: Boolean(it.is_disqualifying),
+          source_page: it.source_page || 1,
+          section: it.section || "",
+          adopted: it.adopted !== false
+        });
+        if (it.verdict && it.verdict !== "待核验" && it.verdict !== "已剔除") {
+          res.push({
+            req_id: it.req_id,
+            verdict: it.verdict,
+            method: it.method || "llm",
+            reason: it.reason || "",
+            evidence: it.evidence || []
+          });
+        }
+      });
+      normalized = {
+        meta: raw.meta,
+        pages: raw.pages || {},
+        page_labels: raw.page_labels || {},
+        requirements: reqs,
+        results: res
+      };
+    }
+    $("#progress").style.display = "none";
+    finishRun(normalized);
+  } catch (e) {
+    showError("导入报告 JSON 失败：" + (e.message || String(e)));
+  }
+};
 
 $("#btnSample").onclick = () => {
   showError("");
   state.useSample = true;
-  state.rawFiles = { tender: null, bid: null };
+  state.rawFiles = { tender: null, bid: [] };
   state.labels = { tender: MOCK.meta.tender_name, bid: MOCK.meta.bid_name };
   $("#dropTender").classList.add("done");
   $("#dropTender .fname").textContent = "✓ " + MOCK.meta.tender_name;
@@ -454,8 +577,10 @@ async function executeWorkflow(mode) {
     return;
   }
 
-  // 真实上传调用后端
+  // 真实上传调用后端（轮询 /api/job_status 实时显示解析页数、OCR 进度与模型调用阶段）
   const tStart = performance.now();
+  const jobId = `chk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  let liveStage = "";
   steps[0].classList.add("active");
   const timer = setInterval(() => {
     const sec = ((performance.now() - tStart) / 1000).toFixed(1);
@@ -467,14 +592,24 @@ async function executeWorkflow(mode) {
       steps[1].className = "step ok";
       steps[2].classList.add("active");
     }
-    $("#progressNote").textContent = `正在调用 ${$("#model").selectedOptions[0].text} 处理文档，已耗时 ${sec}s（长标书约需 20–60s，请勿关闭页面）…`;
-  }, 200);
+    const prefix = liveStage || `正在调用 ${$("#model").selectedOptions[0].text} 处理文档`;
+    $("#progressNote").textContent = `${prefix}（已耗时 ${sec}s，请勿关闭页面）`;
+  }, 250);
+  const pollTimer = setInterval(async () => {
+    try {
+      const r = await fetch(`/api/job_status?id=${encodeURIComponent(jobId)}`, { cache: "no-store" });
+      if (r.status === 404) { clearInterval(pollTimer); return; }
+      const st = await r.json();
+      if (st.stage) liveStage = st.stage;
+    } catch { /* ignore transient poll error */ }
+  }, 900);
 
   try {
     const fd = new FormData();
+    fd.append("job_id", jobId);
     fd.append("tender", state.rawFiles.tender);
     if (mode === "check") {
-      fd.append("bid", state.rawFiles.bid);
+      state.rawFiles.bid.forEach(f => fd.append("bid", f));
       // 若刚对同一份招标文件跑过「仅抽取条款」，直接复用你筛选确认后的条款去审投标文件，免重复抽取！
       if (state.data?.meta?.mode === "extract_only" && state.data.meta.tender_name === state.rawFiles.tender.name) {
         fd.append("preset_requirements", JSON.stringify(state.data.requirements));
@@ -489,11 +624,13 @@ async function executeWorkflow(mode) {
     if (!resp.ok) throw new Error(payload.error || `HTTP ${resp.status}`);
 
     clearInterval(timer);
+    clearInterval(pollTimer);
     steps.forEach(s => { if (s.style.display !== "none") s.className = "step ok"; });
     $("#progressNote").textContent = `处理完成，共耗时 ${payload.meta.seconds}s`;
     finishRun(payload);
   } catch (err) {
     clearInterval(timer);
+    clearInterval(pollTimer);
     $("#progress").style.display = "none";
     showError(err.message || String(err));
     state.busy = false;
@@ -553,7 +690,7 @@ function render() {
       <div class="stat"><div class="num">${kept.length - dqCnt}</div><div class="lbl">一般响应条款</div></div>
       <div class="stat"><div class="num">${catCnt} 类</div><div class="lbl">覆盖类别 · 共 ${m.tender_pages} 页</div></div>
       <div class="stat"><div class="num">${m.seconds}s</div><div class="lbl">耗时 · ${esc(m.model)}</div></div>
-      <div class="stat"><div class="num">¥${m.cost_cny}</div><div class="lbl">${(m.tokens || 0).toLocaleString()} tokens</div></div>`;
+      <div class="stat"><div class="num">${fmtCost(m)}</div><div class="lbl">${(m.tokens || 0).toLocaleString()} tokens</div></div>`;
     const pName = m.tender_meta?.project_name ? `（项目：${esc(m.tender_meta.project_name)}）` : "";
     $("#alert").innerHTML = `<div class="alert ok">✓ 招标文件条款抽取完成${pName}。逐条对照右侧原文剔除误抽项后，点击「💾 存为真值库」即可直接落盘至 <code>data/labels/</code>。</div>`;
   } else {
@@ -565,7 +702,7 @@ function render() {
       <div class="stat unk"><div class="num">${n("无法判断")}</div><div class="lbl">需人工复核</div></div>
       <div class="stat pass"><div class="num">${n("满足")}</div><div class="lbl">满足</div></div>
       <div class="stat"><div class="num">${m.seconds}s</div><div class="lbl">耗时 · ${esc(m.model)}</div></div>
-      <div class="stat"><div class="num">¥${m.cost_cny}</div><div class="lbl">${(m.tokens || 0).toLocaleString()} tokens</div></div>`;
+      <div class="stat"><div class="num">${fmtCost(m)}</div><div class="lbl">${(m.tokens || 0).toLocaleString()} tokens</div></div>`;
     $("#alert").innerHTML = dqFail.length
       ? `<div class="alert">⚠️ 发现 <b>${dqFail.length}</b> 项<b>否决条款</b>不满足，该投标存在废标风险：${dqFail.map(r => esc(r.category)).join("、")}</div>`
       : `<div class="alert ok">✓ 未发现否决条款不满足项</div>`;
@@ -588,19 +725,27 @@ function renderTable() {
       <td class="clause">${esc(r.text)}<div class="cat" style="margin-top:4px">招标文件 第 ${r.source_page} 页${r.section ? " · " + esc(r.section) : ""}</div></td>
       <td><span class="method">${METHOD_LABEL[r.method] || esc(r.method)}</span></td>
     </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:30px">无匹配条款</td></tr>`;
-  $$("#tbody tr.row").forEach(tr => tr.onclick = () => { state.sel = tr.dataset.id; renderTable(); renderDetail(); });
+  $$("#tbody tr.row").forEach(tr => tr.onclick = () => { state.sel = tr.dataset.id; renderTable(); renderDetail(); $("#detail").scrollTop = 0; });
 }
 
 function pageView(docId, pageNo, quotes, fail) {
   const key = `${docId}-${pageNo}`;
   let txt = esc(state.data.pages?.[key] || "（该页原文为空或未加载）");
+  const markCls = fail ? ' class="fail"' : "";
   quotes.forEach(qt => {
     if (!qt) return;
-    const e = esc(qt);
-    txt = txt.split(e).join(`<mark class="${fail ? "fail" : ""}">${e}</mark>`);
+    // 兼容部分模型（如 Gemini）在长引文中间插入 ... 或 … 的分段高亮
+    const segs = String(qt).split(/\.{3,}|…+/).map(s => s.trim()).filter(s => s.length >= 3);
+    (segs.length ? segs : [qt]).forEach(seg => {
+      const e = esc(seg);
+      if (e && txt.includes(e)) {
+        txt = txt.split(e).join(`<mark${markCls}>${e}</mark>`);
+      }
+    });
   });
   const docName = docId === "T" ? "招标文件" : "投标文件";
-  return `<div class="page"><div class="pno"><span>${docName}</span><span>第 ${pageNo} 页</span></div>${txt}</div>`;
+  const pageLabel = state.data.page_labels?.[key] || `第 ${pageNo} 页`;
+  return `<div class="page"><div class="pno"><span>${docName}</span><span>${esc(pageLabel)}</span></div>${txt}</div>`;
 }
 
 function renderDetail() {
@@ -725,8 +870,8 @@ $("#search").oninput = e => { state.q = e.target.value; renderTable(); };
 $("#btnExport").onclick = () => {
   if (!state.data) return;
   const out = isExtractOnly()
-    ? { meta: state.data.meta, requirements: state.data.requirements }
-    : { meta: state.data.meta, items: joined() };
+    ? { meta: state.data.meta, requirements: state.data.requirements, pages: state.data.pages || {}, page_labels: state.data.page_labels || {} }
+    : { meta: state.data.meta, items: joined(), pages: state.data.pages || {}, page_labels: state.data.page_labels || {} };
   const fname = isExtractOnly() ? "bidcheck-extracted-requirements.json" : "bidcheck-check-report.json";
   const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: fname });

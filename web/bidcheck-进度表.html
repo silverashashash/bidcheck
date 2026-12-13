@@ -207,15 +207,17 @@ const KEY = "bidcheck-progress-v2";
 
 /* ===== 状态（服务端 data/progress.json 为主 + localStorage 离线兜底 + 多标签页实时同步） ===== */
 const DEFAULT_SEED = {
-  schema_ver: 3,
-  done: { "W1-0":true, "W1-1":true, "W1-2":true, "W1-3":true, "W1-4":true, "W2-0":true, "W2-1":true, "W2-2":true, "W3-0":true, "W3-1":true },
+  schema_ver: 4,
+  done: { "W1-0":true, "W1-1":true, "W1-2":true, "W1-3":true, "W1-4":true, "W2-0":true, "W2-1":true, "W2-2":true, "W3-0":true, "W3-1":true, "W4-0":true, "W4-1":true, "W4-2":true, "W4-3":true },
   hours: {},
   notes: {
     "W1": "已定稿 18+1 类核验分类表、PDF/DOCX 表格页码解析、T02 施工公开招标金标准（79采纳/20剔除），并搭建上传/对比/真值查看网页工作台。",
     "W2": "已完成条款抽取（T02冷启动 Recall 96.2%/F1=0.869）、long-context 基线及 eval/inject/ 12份合成变体（192评测点）；B99_multi_hard 实测 TP=3/3, FP=0, FN=0。",
-    "W3": "提前22天达成12/31止损线！跑出 DeepSeek vs 智谱 192 点基线（Recall 92.3%, FPR 0.00%, F1=0.960, 页码准确率100%），抓获双模型中文大写金额共性幻觉（D02），产出 reports/eval_sggk_v1_latest.md。"
+    "W3": "提前22天达成12/31止损线！跑出 DeepSeek vs 智谱 192 点基线（Recall 92.3%, FPR 0.00%, F1=0.960, 页码准确率100%），抓获双模型中文大写金额共性幻觉（D02），产出 reports/eval_sggk_v1_latest.md。",
+    "W4": "已完成 rules.py、混合检索 RAG（BM25+向量+RRF+同批去重）、工具调用 Agent 及 95 页长标书高压对比：RAG/Agent 达 100% 召回(F1=1.000)，95页下 RAG 省 79.4% 成本且克服 long-context 40% 截断崩盘！"
   },
   logs: [
+    { d:"12/9 16:05", t:"完成 W4 规则引擎 + 混合 RAG + Agent 工具调用及 95 页高压评测矩阵：RAG/Agent 召回升至 100%（F1=1.000），95页长文下 RAG 相比 long-context 省 89% 输入 Token、召回 100% vs 40%！" },
     { d:"12/9 09:41", t:"完成 eval/run_eval.py 并跑出 DeepSeek & 智谱 192 点首版评测数字（Recall 92.3%, FPR 0%, F1=0.960），提前 22 天达成 12/31 止损线！" },
     { d:"12/8 14:46", t:"完成 W1 本地存档（7ec5adf）与 W2 缺陷注入引擎（12份合成变体/192评测点），跑通 B99_multi_hard 端到端核验（TP=3/3, FP=0）" },
     { d:"12/8 12:18", t:"人工复核并定稿第一份招标抽取真值 data/labels/T02_gold.json（79条采纳 / 20条剔除附备注）" },
@@ -229,8 +231,8 @@ const DEFAULT_SEED = {
 function loadInitialState() {
   try {
     const v2 = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (v2 && typeof v2 === "object" && v2.schema_ver >= 3) {
-      return Object.assign({ schema_ver:3, done:{}, hours:{}, notes:{}, logs:[], zoom:"dev" }, v2);
+    if (v2 && typeof v2 === "object" && v2.schema_ver >= 4) {
+      return Object.assign({ schema_ver:4, done:{}, hours:{}, notes:{}, logs:[], zoom:"dev" }, v2);
     }
     const prev = (v2 && typeof v2 === "object") ? v2 : JSON.parse(localStorage.getItem(LEGACY_KEY) || "null");
     const base = structuredClone(DEFAULT_SEED);
@@ -255,7 +257,7 @@ function setSyncStatus(kind, text) {
   el.textContent = text;
 }
 const saveLocal = () => {
-  S.schema_ver = 3;
+  S.schema_ver = 4;
   localStorage.setItem(KEY, JSON.stringify(S));
 };
 const save = () => {
