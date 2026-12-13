@@ -1,17 +1,17 @@
 # AGENTS.md — bidcheck 开发上下文与工作规范
 
-在新会话接手本项目时，请先阅读本文件与 `README.md`；每完成重要架构迭代或跑出评测数字，同步将工程权衡与踩坑沉淀至 `docs/interview-notes.md`。
+在新会话接手本项目时，请先阅读本文件、`README.md` 与 `ENGINEERING_CONTEXT.md`；每完成重要架构迭代或跑出评测数字，同步将工程权衡与踩坑沉淀至 `docs/interview-notes.md`。
 
 ## 1. 项目定位与目标
 
-- **一句话目标**：给定一份公开招标文件 + 一份投标文件，自动抽取实质性要求 / 废标条款，逐条核验响应情况，输出 `满足 / 不满足 / 无法判断` + 原文页码引用 + 理由；并用**注入已知缺陷的合成投标文件**对 `long-context / rag / agent` 三种方案与多个国产/本地模型做可复现的定量评测。
+- **一句话目标**：给定一份公开招标文件 + 单份或**《价格/报价》《商务》《技术》三分册**投标文件（`.pdf` / `.docx`，支持扫描件与证照贴图按需离线 OCR），自动抽取实质性要求 / 废标条款，逐条核验响应情况，输出 `满足 / 不满足 / 无法判断` + 分册原件页码逐字引用 + 理由；并用**注入已知缺陷的合成投标文件**对 `long-context / rule+long-context / rag / agent` 四套方案与五大模型后端（`DeepSeek / 智谱 / OpenAI / Gemini / Ollama`）做可复现的定量评测。
 - **求职角色**：补齐“生产级 LLM 应用 + 定量评测闭环”核心作品集，支撑产业数字化、文档智能 / LLM 评测、ToB 解决方案 / FDE 三个方向。
-- **硬性止损线**：**2026-12-31 前必须跑出第一版端到端评测数字**；若届时未出数，立即砍范围，严禁继续扩充外围功能。
+- **硬性止损线**：**2026-12-31 前必须跑出第一版端到端评测数字**（已于 `2026-12-09` 提前 22 天达成，并于 `2026-12-13` 完成 W1～W5 全量开源交付）。
 
 ## 2. 当前已完成进度（截至 2026-12-13，W1～W5 已全部收官并开源上线）
 
 - ✅ 工程骨架、`uv` 环境（Python 3.12）、`schema.py` 核心数据结构
-- ✅ `src/bidcheck/llm.py`：统一 OpenAI 兼容模型层（DeepSeek / 智谱 / Ollama），默认关思考、带 429/5xx 退避重试、截断告警与 `parse_json_object`（含截断数组抢救）容错解析
+- ✅ `src/bidcheck/llm.py`：统一 OpenAI 兼容多厂商层（`DeepSeek / 智谱 / OpenAI / Google Gemini / Ollama`），默认关思考或最低思考档、兼容 `max_completion_tokens` 与 Gemini 工具调用 `extra_content` 思考签名回传、带 429/5xx 退避重试、截断告警与 `parse_json_object`（含截断数组抢救）容错解析
 - ✅ `src/bidcheck/parse/`：PDF（`pymupdf` 正文块与线框表格按坐标交错 + 窄列软折行缝合）+ Word（`python-docx` 段落与表格原序提取、横向合并单元格去重、单元格内多行条款 `↵` 保留、分页符与字符预算切逻辑页）
 - ✅ `src/bidcheck/taxonomy.py` + `docs/categories.md`：定稿四大维度 **18 类核心核验项 + 1 兜底类**分类体系（明确 `default_disqualifying` 与 `rule / llm / rule+llm` 分工，兼容前端简写别名）
 - ✅ `src/bidcheck/extract/`：招标文件条款抽取器（18+1 类约束与四大必抽区 Prompt、16k 分页滑窗 + 截断二分重试 + 指纹去重 + CLI），已在 `T02` 实测冷启动召回 `96.2%` / `F1=0.869`
@@ -25,28 +25,27 @@
   - `src/bidcheck/retrieve/hybrid.py` + `src/bidcheck/judge/rag.py`：BM25 + N-gram TF-IDF 余弦 + RRF 混合检索器与同批次块去重 RAG 核验器
   - `src/bidcheck/judge/agent.py`：折叠目录大纲 + 多步工具调用（`search_bid` / `read_bid_page` / `verify_amount_or_date`）+ 小模型缺失项追问守卫
   - `reports/eval_sggk_v1_latest.md` & `reports/eval_sggk_long95_v1_latest.md`：跑完 10 页标准集（192 点）与 **95 页长标书高压集（64 点）** 四方案 × 双模型对比矩阵（`RAG` 与 `Agent` 均达 `100.0%` 召回 / `F1=1.000`；95 页下 `long-context` 召回跌至 `40.0%`，而 `RAG` 保持 `100.0%` 且节省 `89.1%` 输入 Token / `79.4%` 成本）
-- ✅ **真实电子招投标实战拼图已补齐**（`pytest` 45 项测试全绿）：
-  - `src/bidcheck/parse/ocr.py` + `loader.py`：接入 `RapidOCR` 离线引擎（带文本框同行表格列重组 + `Tesseract` 兜底），支持**纯图片扫描 PDF（如盖章版报价函）**与**电子标题+大幅证照扫描贴图混合页（PDF/DOCX）**两级按需离线 OCR，纯电子页零额外耗时
-  - `merge_bid_volumes` + `server.py` + `web/{index,compare}.html`：支持同时或依次上传**《报价函 PDF》+《商务文件 PDF》+《技术文件 PDF》三分册**，自动按 `报价→商务→技术` 顺序联合建库核验并精确回溯至各分册原件页码（附 `.zip/.xlsx` 报价清单边界防呆提示与省略号引文分段高亮）
+- ✅ **真实电子招投标实战拼图已补齐**（`pytest` 48 项测试全绿）：
+  - `src/bidcheck/parse/ocr.py` + `loader.py`：接入限线程离线 `RapidOCR`（`intra_op_num_threads=2` + `<=1600px` 降采样 + 文本框同行表格列重组 + `Tesseract` 兜底），支持**纯图片扫描 PDF（如盖章版报价函）**与**证照扫描贴图混合页**两级按需离线 OCR；自动跳过电子招标 `.docx` 插图与高密度矢量 CAD 图纸页，并按 `价格/报价→商务→技术` 优先级分配极速 OCR 预算（`BIDCHECK_MAX_OCR_PAGES`）
+  - `merge_bid_volumes` + `server.py` + `web/{index,compare}.html`：支持同时或依次上传**《价格/报价 PDF》+《商务 PDF》+《技术 PDF》三分册**，自动联合建库核验并精确回溯至各分册原件页码；支持 `/api/job_status` 实时进度轮询、右侧分歧栏独立滚动、`.zip/.xlsx` 报价清单边界防呆提示、省略号引文分段高亮与报告 JSON 离线导入/导出
   - 已完成 `DeepSeek / 智谱 / OpenAI / Google Gemini` 四厂商 × 三方案 12 组同台实测横评
 - ✅ **W5 开源交付已全部完成**（`pytest` 48 项测试全绿，公开仓库 `https://github.com/silverashashash/bidcheck`）：
   - 完成门面级 `README.md`（含 Mermaid 全链路架构图、三组核心定量评测表与 8 幕高清实操动图 `docs/demo.gif`）
   - 完成技术复盘长文 `docs/blog-post.md` 与跨 Agent 工程真相档案 `ENGINEERING_CONTEXT.md` 同步
   - `.gitignore` 白名单隔离 `sample_docs/` 与非公开 `data/labels/*`，全历史密钥与敏感路径扫描 0 命中
 
-## 3. 本机可复用的历史工程参考（只读借鉴，不直接搬涉密数据）
+## 3. 仓库核心工程文档导航
 
-- `~/DEV/ai-tender-project/`：此前推进到提取与 10 模型评测阶段的工程，可参考：
-  - `src/tender_extractor.py`、`src/bid_extractor.py`：招标/投标提取 Prompt 与切分规则（分号不切分、换行并列情形拆分、签章图像边界说明）
-  - `tools/score_extraction.py`、`src/evaluation_review.py`：提取打分与争议归因思路
-  - `.env` 中另存有智谱通用开放平台标准 Key（`ZHIPUAI_API_KEY`，配 `https://open.bigmodel.cn/api/paas/v4/` + `glm-4-flash` 永久免费可用，12/08 体验卡到期后可切换过去）
-- `~/JobHunting/career-workspace/career_forge/2.Areas/bidcheck项目/bidcheck-项目规格与计划.md`：Obsidian 库中的配套规划文档
+- `ENGINEERING_CONTEXT.md`：跨 AI Agent 协同的完整模块职责、HTTP API 契约与技术选型档案
+- `docs/categories.md`：四大维度 18+1 类合规核验项定义、否决判定准则与 `rule / rule+llm / llm` 路由字典
+- `docs/interview-notes.md`：10 组核心架构权衡、Bad Case 归因与真实标书踩坑修复实录
+- `docs/blog-post.md`：技术复盘长文（可直接发布至技术社区或附入作品集）
 
 ## 4. 红线与开发规范
 
-1. **数据合规红线**：仓库与评测集**严禁**放入任何非公开真实招投标文件（如历史项目中的内部采购/应答文件）。`data/raw/` 仅放公开平台下载的招标文件（来源记入 `data/raw/SOURCES.md`），投标文件一律使用自行构造/缺陷注入的合成文件。
-2. **密钥安全**：绝不在代码、测试、日志或聊天中输出 `.env` 中的明文 API Key。
-3. **测试与代码质量**：每完成一个模块同步补 `pytest` 单元测试（用临时合成数据），提交前运行 `uv run ruff check src tests` 与 `uv run pytest`。
+1. **数据合规红线（公开仓库最高优先级）**：本仓库已公开托管于 `https://github.com/silverashashash/bidcheck`，仓库与评测集**严禁**放入任何非公开真实招投标文件。`data/raw/*`、`sample_docs/`（本地实测目录）及非白名单 `data/labels/*`（仅放行公开脱敏金标准 `T02_gold.json`）均已通过 `.gitignore` 隔离，**严禁使用 `git add -f` 强行提交本地实测文件**。
+2. **密钥安全**：绝不在代码、测试、日志、前端响应或聊天中输出 `.env` 中的明文 API Key。
+3. **测试与代码质量**：每完成一个模块同步补 `pytest` 单元测试（用临时合成数据），提交前运行 `uv run ruff check src tests eval` 与 `uv run pytest -q`。
 4. **当前下一步（W6：求职材料转化与面试冲刺）**：
    - 将 `bidcheck` 提炼为中英文简历置顶核心项目经历（针对产业数字化 / 文档智能与 LLM 评测 / ToB FDE 三方向适配）
    - 基于 `docs/interview-notes.md` 整理 20 道项目深挖面试题库并开展 2 轮模拟面试
